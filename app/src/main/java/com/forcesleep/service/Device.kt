@@ -21,7 +21,9 @@ object Device {
                 ?.substringBefore('/')?.takeIf { it.isNotBlank() }?.let { add(it) }
         }
         return PolicyContext(
-            now = LocalDateTime.ofInstant(now, ZoneId.systemDefault()),
+            now = LocalDateTime.ofInstant(now, ZoneId.systemDefault()).let {
+                if (store.debugForceDay) it.withHour(12) else it
+            },
             nowInstant = now,
             autoTime = Settings.Global.getInt(cr, Settings.Global.AUTO_TIME, 1) == 1,
             autoTimeZone = Settings.Global.getInt(cr, Settings.Global.AUTO_TIME_ZONE, 1) == 1,

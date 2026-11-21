@@ -42,6 +42,10 @@ class Store(ctx: Context) {
         get() = com.forcesleep.BuildConfig.DEBUG && prefs.getBoolean(K_DBG_NIGHT, false)
         set(v) = prefs.edit().putBoolean(K_DBG_NIGHT, v).apply()
 
+    var debugForceDay: Boolean
+        get() = com.forcesleep.BuildConfig.DEBUG && prefs.getBoolean(K_DBG_DAY, false)
+        set(v) = prefs.edit().putBoolean(K_DBG_DAY, v).apply()
+
     var debugShortTimers: Boolean
         get() = com.forcesleep.BuildConfig.DEBUG && prefs.getBoolean(K_DBG_SHORT, false)
         set(v) = prefs.edit().putBoolean(K_DBG_SHORT, v).apply()
@@ -55,6 +59,10 @@ class Store(ctx: Context) {
         val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val old = prefs.getString(K_LOG, "")!!
         prefs.edit().putString(K_LOG, if (old.isEmpty()) "$ms" else "$old,$ms").apply()
+    }
+
+    fun debugClearUnlocks() {
+        if (com.forcesleep.BuildConfig.DEBUG) prefs.edit().remove(K_LOG).remove(K_UNLOCK).apply()
     }
 
     private fun instant(k: String): Instant? =
@@ -74,6 +82,7 @@ class Store(ctx: Context) {
         const val K_SETUP = "setup_done"
         const val K_LOG = "unlock_log"
         const val K_DBG_NIGHT = "debug_force_night"
+        const val K_DBG_DAY = "debug_force_day"
         const val K_DBG_SHORT = "debug_short_timers"
     }
 }
