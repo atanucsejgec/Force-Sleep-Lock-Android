@@ -40,7 +40,7 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
 
     fun show(verdict: Verdict) {
         val key = "$verdict|${UnlockQuota.unlocksLeft(store.unlockLog, LocalDateTime.now())}|" +
-            CallUnlock.missedCount(store.callRecords, calls.since())
+            CallUnlock.missedCount(store.callRecords, calls.since(), store.trustedNumbers)
         if (shown == verdict && shownKey == key && view != null) return
         hide()
         val v = build(verdict)
@@ -99,12 +99,13 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
                     hide()
                     service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
                 }
-                val missed = CallUnlock.missedCount(store.callRecords, calls.since())
-                text("Need the phone? Call one of these.\nIf someone picks up, or after ${CallUnlock.MISSED_NEEDED} unanswered calls " +
-                    "(ringing ${CallUnlock.MIN_RING.seconds}+ s), the phone unlocks for ${CallUnlock.LENGTH.toMinutes()} min.\n" +
-                    "Unanswered calls tonight: $missed of ${CallUnlock.MISSED_NEEDED}", 15f, Color.LTGRAY)
-                for (n in CallUnlock.TRUSTED) button("Call $n") {
-                    launch(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$n")))
+                val now = Instant.now()
+                if (store.trustedNumbers.any { it.isActiveAt(now) }) {
+                    val missed = CallUnlock.missedCount(store.callRecords, calls.since(), store.trustedNumbers)
+                    text("Need the phone? Call one of your trusted contacts from the Phone app.\n" +
+                        "If someone picks up, or after ${CallUnlock.MISSED_NEEDED} unanswered calls " +
+                        "(ringing ${CallUnlock.MIN_RING.seconds}+ s), the phone unlocks for ${CallUnlock.LENGTH.toMinutes()} min.\n" +
+                        "Unanswered calls tonight: $missed of ${CallUnlock.MISSED_NEEDED}", 15f, Color.LTGRAY)
                 }
                 val left = UnlockQuota.unlocksLeft(store.unlockLog, LocalDateTime.now())
                 button("Emergency unlock ($left left this week)", enabled = left > 0) {

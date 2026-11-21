@@ -87,7 +87,7 @@ class CallWatcher(private val ctx: Context, private val store: Store, private va
         val (number, talkSeconds) = row
         val rec = CallRecord(number ?: "", Instant.ofEpochMilli(endMs), Duration.ofMillis(endMs - startMs), talkSeconds > 0)
         store.addCallRecord(rec)
-        Log.d(GuardService.TAG, "call recorded: trusted=${CallUnlock.isTrusted(rec.number)} answered=${rec.answered} rang=${rec.rang.seconds}s")
+        Log.d(GuardService.TAG, "call recorded: answered=${rec.answered} rang=${rec.rang.seconds}s")
         checkUnlock()
     }
 
@@ -100,7 +100,7 @@ class CallWatcher(private val ctx: Context, private val store: Store, private va
     private fun checkUnlock() {
         val now = Instant.now()
         val night = store.debugForceNight || Schedule.isBlockTime(LocalDateTime.now())
-        if (!night || !CallUnlock.earned(store.callRecords, since())) return
+        if (!night || !CallUnlock.earned(store.callRecords, since(), store.trustedNumbers)) return
         store.lastCallUnlockAt = now
         store.addCallUnlock(now)
         val until = now.plus(CallUnlock.LENGTH)

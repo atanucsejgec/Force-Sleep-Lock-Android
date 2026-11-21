@@ -14,12 +14,16 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
+import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.forcesleep.admin.AdminReceiver
+import com.forcesleep.core.CallUnlock
 import com.forcesleep.core.DISABLE_DELAY
+import com.forcesleep.core.TrustedNumber
 import com.forcesleep.core.Protection
 import com.forcesleep.core.UnlockQuota
 import com.forcesleep.core.effective
@@ -114,6 +118,32 @@ class MainActivity : Activity() {
         note("Emergency unlocks left this week: ${UnlockQuota.unlocksLeft(store.unlockLog, now)} of ${UnlockQuota.MAX_PER_WEEK}")
         store.unlockUntil?.takeIf { it.isAfter(Instant.now()) }?.let {
             note("🔓 Unlocked for ${Duration.between(Instant.now(), it).toMinutes() + 1} more min")
+        }
+
+        heading("Call unlock contacts")
+        note("At night, if one of these picks up your call — or after ${CallUnlock.MISSED_NEEDED} unanswered calls " +
+            "(ringing ${CallUnlock.MIN_RING.seconds}+ s) — the phone unlocks for ${CallUnlock.LENGTH.toMinutes()} min. " +
+            "New numbers start working 24 hours after you add them.")
+        val nowI = Instant.now()
+        val trusted = store.trustedNumbers
+        if (trusted.isEmpty()) note("No contacts yet.")
+        for (t in trusted) {
+            val status = if (t.isActiveAt(nowI)) "active" else {
+                val left = Duration.between(nowI, t.addedAt + TrustedNumber.ACTIVATION_DELAY)
+                "active in %d h %02d min".format(left.toHours(), left.toMinutes() % 60)
+            }
+            note("• ${t.digits} — $status")
+            button("Remove ${t.digits}") { store.removeTrusted(t.digits); render() }
+        }
+        val input = EditText(this).apply {
+            hint = "Phone number"; inputType = InputType.TYPE_CLASS_PHONE
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+        }
+        add(input)
+        button("Add contact (active in 24 h)") {
+            val d = TrustedNumber.normalize(input.text.toString())
+            if (d != null) store.addTrusted(d, Instant.now())
+            render()
         }
 
         heading("Unlock history")

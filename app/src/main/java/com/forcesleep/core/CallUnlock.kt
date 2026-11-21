@@ -6,28 +6,34 @@ import java.time.Instant
 /** One finished outgoing phone call. [rang] = dial-to-hang-up time. */
 data class CallRecord(val number: String, val endedAt: Instant, val rang: Duration, val answered: Boolean)
 
+/** A trusted contact added by the owner; it only counts 24 h after being added. */
+data class TrustedNumber(val digits: String, val addedAt: Instant) {
+    fun isActiveAt(t: Instant): Boolean = !t.isBefore(addedAt + ACTIVATION_DELAY)
+
+    companion object {
+        val ACTIVATION_DELAY: Duration = Duration.ofHours(24)
+
+        /** Last 10 digits, so +91 / leading 0 / spaces don't matter; null if too short. */
+        fun normalize(raw: String): String? = raw.filter { it.isDigit() }.takeIf { it.length >= 10 }?.takeLast(10)
+    }
+}
+
 /** Unlock by calling a trusted person: 1 answered call, or 3 unanswered calls that rang ≥ 15 s. */
 object CallUnlock {
-    val TRUSTED = listOf("1111111111", "2222222222", "3333333333")
     const val MISSED_NEEDED = 3
     val MIN_RING: Duration = Duration.ofSeconds(15)
     val LENGTH: Duration = Duration.ofMinutes(30)
 
-    /** Compares the last 10 digits, so +91 / leading 0 / spaces don't matter. */
-    fun isTrusted(number: String): Boolean {
-        val digits = number.filter { it.isDigit() }
-        if (digits.length < 10) return false
-        return digits.takeLast(10) in TRUSTED
-    }
+    /** Calls after [since] to a number that was already active when the call ended. */
+    private fun relevant(records: List<CallRecord>, since: Instant, trusted: List<TrustedNumber>) =
+        records.filter { r ->
+            val d = TrustedNumber.normalize(r.number) ?: return@filter false
+            r.endedAt.isAfter(since) && trusted.any { it.digits == d && it.isActiveAt(r.endedAt) }
+        }
 
-    private fun relevant(records: List<CallRecord>, since: Instant) =
-        records.filter { it.endedAt.isAfter(since) && isTrusted(it.number) }
+    fun missedCount(records: List<CallRecord>, since: Instant, trusted: List<TrustedNumber>): Int =
+        relevant(records, since, trusted).count { !it.answered && it.rang >= MIN_RING }
 
-    fun missedCount(records: List<CallRecord>, since: Instant): Int =
-        relevant(records, since).count { !it.answered && it.rang >= MIN_RING }
-
-    fun earned(records: List<CallRecord>, since: Instant): Boolean {
-        val r = relevant(records, since)
-        return r.any { it.answered } || missedCount(records, since) >= MISSED_NEEDED
-    }
+    fun earned(records: List<CallRecord>, since: Instant, trusted: List<TrustedNumber>): Boolean =
+        relevant(records, since, trusted).any { it.answered } || missedCount(records, since, trusted) >= MISSED_NEEDED
 }

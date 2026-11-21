@@ -3,6 +3,7 @@ package com.forcesleep.data
 import android.content.Context
 import com.forcesleep.core.CallRecord
 import com.forcesleep.core.Protection
+import com.forcesleep.core.TrustedNumber
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -80,6 +81,27 @@ class Store(ctx: Context) {
         prefs.edit().putString(K_CALLS, list.joinToString(";")).apply()
     }
 
+    /** Owner-added call-unlock contacts ("digits|addedMs;..."). */
+    val trustedNumbers: List<TrustedNumber>
+        get() = prefs.getString(K_TRUSTED, "")!!.split(';').filter { it.isNotBlank() }.mapNotNull {
+            val f = it.split('|')
+            if (f.size != 2) null else TrustedNumber(f[0], Instant.ofEpochMilli(f[1].toLong()))
+        }
+
+    /** Adds [digits] (already normalized) starting its 24 h wait; returns false if already present. */
+    fun addTrusted(digits: String, at: Instant): Boolean {
+        val list = trustedNumbers
+        if (list.any { it.digits == digits }) return false
+        saveTrusted(list + TrustedNumber(digits, at))
+        return true
+    }
+
+    /** Removing is immediate — it only makes unlocking harder. */
+    fun removeTrusted(digits: String) = saveTrusted(trustedNumbers.filter { it.digits != digits })
+
+    private fun saveTrusted(list: List<TrustedNumber>) =
+        prefs.edit().putString(K_TRUSTED, list.joinToString(";") { "${it.digits}|${it.addedAt.toEpochMilli()}" }).apply()
+
     var lastCallUnlockAt: Instant?
         get() = instant(K_CALL_UNLOCK)
         set(v) = putInstant(K_CALL_UNLOCK, v)
@@ -112,6 +134,7 @@ class Store(ctx: Context) {
         const val K_SETUP = "setup_done"
         const val K_LOG = "unlock_log"
         const val K_CALLS = "call_records"
+        const val K_TRUSTED = "trusted_numbers"
         const val K_CALL_UNLOCK = "last_call_unlock"
         const val K_CALL_LOG = "call_unlock_log"
         const val K_DBG_NIGHT = "debug_force_night"
