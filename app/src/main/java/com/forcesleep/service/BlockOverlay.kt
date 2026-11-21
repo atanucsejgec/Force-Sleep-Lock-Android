@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
@@ -26,6 +29,12 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
     private val wm = service.getSystemService(WindowManager::class.java)
     private var view: View? = null
     private var shown: Verdict? = null
+    private val audio = service.getSystemService(AudioManager::class.java)
+    /** Holding media focus makes video/music apps underneath pause. */
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+        .setOnAudioFocusChangeListener { }
+        .build()
 
     fun show(verdict: Verdict) {
         if (shown == verdict && view != null) return
@@ -38,12 +47,16 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.OPAQUE,
         )
+        if (android.os.Build.VERSION.SDK_INT >= 28)
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         wm.addView(v, lp)
         view = v
         shown = verdict
+        runCatching { audio.requestAudioFocus(focus) }
     }
 
     fun hide() {
+        if (view != null) runCatching { audio.abandonAudioFocusRequest(focus) }
         view?.let { runCatching { wm.removeView(it) } }
         view = null
         shown = null

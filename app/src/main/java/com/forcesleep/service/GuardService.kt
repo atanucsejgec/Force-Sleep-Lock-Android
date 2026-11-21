@@ -10,6 +10,10 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.app.Notification
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.telephony.TelephonyManager
 import com.forcesleep.core.Policy
 import com.forcesleep.core.Verdict
 import com.forcesleep.core.Window
@@ -37,6 +41,16 @@ class GuardService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!::store.isInitialized) return
+        if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            val n = event.parcelableData as? Notification
+            val pkg = event.packageName?.toString()
+            if (n?.category == Notification.CATEGORY_CALL && pkg != null && pkg in Policy.ALWAYS_ALLOWED) {
+                callAlertUntil = System.currentTimeMillis() + CALL_GRACE_MS
+                handler.post(evaluate)
+                handler.postDelayed(evaluate, CALL_GRACE_MS + 500)
+            }
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             val cls = event.className?.toString()
@@ -63,24 +77,62 @@ class GuardService : AccessibilityService() {
     fun refresh() = handler.post(evaluate)
 
     private fun evaluateNow() {
-        val w = topAppWindow() ?: return
-        val verdict = Policy.decide(w, Device.policyContext(this, store))
-        Log.d(TAG, "${w.pkg} ${w.className} -> $verdict")
+        val ws = visibleWindows()
+        if (ws.isEmpty()) { Log.d(TAG, "no readable windows; keeping state"); return }
+        val verdict = Policy.decideAll(ws, Device.policyContext(this, store, callAlert = isCallAlert()))
+        Log.d(TAG, ws.joinToString(" + ") { "${it.pkg} ${it.className}" } + " -> $verdict")
         if (verdict == Verdict.ALLOW) overlay.hide() else overlay.show(verdict)
     }
 
-    /** The front-most application window (ignores system UI, keyboard and our overlay). */
-    private fun topAppWindow(): Window? {
-        val app = try {
-            windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.maxByOrNull { it.layer }
-        } catch (_: Exception) { null }
-        val root = app?.root ?: rootInActiveWindow ?: return null
-        val pkg = root.packageName?.toString() ?: return null
-        val texts = mutableListOf<String>()
-        app?.title?.let { texts += it.toString() }
-        collectTexts(root, texts)
-        val cls = lastScreen?.takeIf { it.first == pkg }?.second
-        return Window(pkg, cls, texts)
+    private var callAlertUntil = 0L
+
+    /** A call is ringing (phone line, or a call notification from Phone/WhatsApp in the last 30 s). */
+    private fun isCallAlert(): Boolean {
+        if (System.currentTimeMillis() < callAlertUntil) return true
+        return try {
+            @Suppress("DEPRECATION")
+            getSystemService(TelephonyManager::class.java).callState == TelephonyManager.CALL_STATE_RINGING
+        } catch (_: SecurityException) { false }
+    }
+
+    /**
+     * Every app window on screen: all application windows (split screen, pop-up view, PiP) plus
+     * floating windows drawn by user-installed apps. System UI, keyboard and our overlay are skipped.
+     */
+    private fun visibleWindows(): List<Window> {
+        val infos = try { windows } catch (_: Exception) { emptyList() }
+        val out = mutableListOf<Window>()
+        for (info in infos) {
+            val root = info.root ?: continue
+            val pkg = root.packageName?.toString() ?: continue
+            val keep = when (info.type) {
+                AccessibilityWindowInfo.TYPE_APPLICATION -> true
+                AccessibilityWindowInfo.TYPE_SYSTEM -> pkg != packageName && !isSystemApp(pkg)
+                else -> false
+            }
+            if (!keep) continue
+            val texts = mutableListOf<String>()
+            info.title?.let { texts += it.toString() }
+            collectTexts(root, texts)
+            if (root.findAccessibilityNodeInfosByText(Policy.APP_NAME).isNotEmpty()) texts += Policy.APP_NAME
+            val cls = lastScreen?.takeIf { it.first == pkg }?.second
+            out += Window(pkg, cls, texts, isSystemApp(pkg))
+        }
+        if (out.isEmpty()) {
+            val root = rootInActiveWindow ?: return out
+            val pkg = root.packageName?.toString() ?: return out
+            val texts = mutableListOf<String>().also { collectTexts(root, it) }
+            out += Window(pkg, lastScreen?.takeIf { it.first == pkg }?.second, texts, isSystemApp(pkg))
+        }
+        return out
+    }
+
+    private val systemAppCache = HashMap<String, Boolean>()
+    private fun isSystemApp(pkg: String): Boolean = systemAppCache.getOrPut(pkg) {
+        try {
+            packageManager.getApplicationInfo(pkg, 0).flags and
+                (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        } catch (_: PackageManager.NameNotFoundException) { true } // invisible → treat as system
     }
 
     /** Last (package, screen class) reported by a window-state event. */
@@ -101,7 +153,8 @@ class GuardService : AccessibilityService() {
     companion object {
         const val TAG = "ForceSleep"
         private const val TICK_MS = 15_000L
-        private const val MAX_NODES = 150
+        private const val MAX_NODES = 300
+        private const val CALL_GRACE_MS = 30_000L
 
         @Volatile var instance: GuardService? = null
             private set

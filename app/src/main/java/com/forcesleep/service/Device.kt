@@ -13,12 +13,10 @@ import java.time.ZoneId
 
 /** Reads live device state into a [PolicyContext]. */
 object Device {
-    fun policyContext(ctx: Context, store: Store, now: Instant = Instant.now()): PolicyContext {
+    fun policyContext(ctx: Context, store: Store, now: Instant = Instant.now(), callAlert: Boolean = false): PolicyContext {
         val cr = ctx.contentResolver
         val extra = buildSet {
             ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let { add(it) }
-            Settings.Secure.getString(cr, Settings.Secure.DEFAULT_INPUT_METHOD)
-                ?.substringBefore('/')?.takeIf { it.isNotBlank() }?.let { add(it) }
         }
         return PolicyContext(
             now = LocalDateTime.ofInstant(now, ZoneId.systemDefault()).let {
@@ -34,6 +32,7 @@ object Device {
             adminActive = isAdminActive(ctx),
             setupDone = store.setupDone,
             forceNight = store.debugForceNight,
+            callAlert = callAlert,
         )
     }
 

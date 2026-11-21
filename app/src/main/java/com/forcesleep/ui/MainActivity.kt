@@ -64,8 +64,9 @@ class MainActivity : Activity() {
         val a11y = GuardService.isEnabled(this)
         val admin = Device.isAdminActive(this)
         val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        val notif = Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val notif = (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
         val protection = store.protection.effective(Instant.now())
 
         if (protection != Protection.Off) {
@@ -86,8 +87,11 @@ class MainActivity : Activity() {
                 step("4. Allow running in background", battery, "So Samsung doesn't stop Force Sleep.") {
                     open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
                 }
-                if (Build.VERSION.SDK_INT >= 33) step("5. Allow notifications", notif, "Warns you if protection ever stops.") {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                step("5. Allow notifications and phone state", notif,
+                    "Warns you if protection stops, and lifts the block screen when a call rings.") {
+                    val perms = mutableListOf(Manifest.permission.READ_PHONE_STATE)
+                    if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
+                    requestPermissions(perms.toTypedArray(), 1)
                 }
                 step("6. Samsung: never sleeping apps", null,
                     "Settings → Battery → Background usage limits → Never sleeping apps → add Force Sleep.") {

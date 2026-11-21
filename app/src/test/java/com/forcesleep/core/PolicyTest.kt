@@ -20,6 +20,7 @@ class PolicyTest {
         adminActive: Boolean = true,
         setupDone: Boolean = true,
         forceNight: Boolean = false,
+        callAlert: Boolean = false,
     ): PolicyContext {
         val instant = now.toInstant(ZoneOffset.UTC)
         return PolicyContext(
@@ -34,6 +35,7 @@ class PolicyTest {
             adminActive = adminActive,
             setupDone = setupDone,
             forceNight = forceNight,
+            callAlert = callAlert,
         )
     }
 
@@ -108,5 +110,43 @@ class PolicyTest {
         val c = ctx(night)
         val pending = Protection.DisablePending(c.nowInstant - Duration.ofHours(1))
         assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("com.google.android.youtube"), c.copy(protection = pending)))
+    }
+
+    // ---- final-review fixes ----
+
+    @Test fun `split screen with youtube beside whatsapp is blocked at night`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decideAll(listOf(w("com.whatsapp"), w("com.google.android.youtube")), ctx(night)))
+
+    @Test fun `split screen of whatsapp and phone is allowed at night`() =
+        assertEquals(Verdict.ALLOW, Policy.decideAll(listOf(w("com.whatsapp"), w("com.samsung.android.dialer")), ctx(night)))
+
+    @Test fun `guard outranks night when any window is a guard screen`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decideAll(
+            listOf(w("com.google.android.youtube"), w("com.android.settings", null, "Force Sleep")), ctx(night)))
+
+    @Test fun `no windows means allow`() = assertEquals(Verdict.ALLOW, Policy.decideAll(emptyList(), ctx(night)))
+
+    @Test fun `ringing call lifts the night block`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.google.android.youtube"), ctx(night, callAlert = true)))
+
+    @Test fun `ringing call does not lift the guard`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decide(w("com.android.settings", null, "Force Sleep"), ctx(day, callAlert = true)))
+
+    @Test fun `any system app showing force sleep is guarded`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decide(
+            Window("com.samsung.android.forest", null, listOf("App timers", "Force Sleep"), isSystemApp = true), ctx(day)))
+
+    @Test fun `a user app showing force sleep text is not guarded`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(
+            Window("com.android.chrome", null, listOf("Force Sleep"), isSystemApp = false), ctx(day)))
+
+    @Test fun `home screen showing the force sleep icon is allowed`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(
+            Window("com.sec.android.app.launcher", null, listOf("Chrome", "Force Sleep", "WhatsApp"), isSystemApp = true), ctx(day)))
+
+    @Test fun `launcher long-press menu on force sleep is guarded`() {
+        for (action in listOf("App info", "Uninstall", "Pause app"))
+            assertEquals(action, Verdict.BLOCK_GUARD, Policy.decide(
+                Window("com.sec.android.app.launcher", null, listOf("Force Sleep", action), isSystemApp = true), ctx(day)))
     }
 }
