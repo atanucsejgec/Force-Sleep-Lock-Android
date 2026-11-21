@@ -1,0 +1,112 @@
+package com.forcesleep.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+
+class PolicyTest {
+    private val night = LocalDateTime.parse("2026-11-23T00:30")
+    private val day = LocalDateTime.parse("2026-11-23T14:00")
+
+    private fun ctx(
+        now: LocalDateTime,
+        autoTime: Boolean = true,
+        autoTimeZone: Boolean = true,
+        unlockFor: Duration? = null,
+        protection: Protection = Protection.On,
+        settingsPassFor: Duration? = null,
+        adminActive: Boolean = true,
+        setupDone: Boolean = true,
+        forceNight: Boolean = false,
+    ): PolicyContext {
+        val instant = now.toInstant(ZoneOffset.UTC)
+        return PolicyContext(
+            now = now,
+            nowInstant = instant,
+            autoTime = autoTime,
+            autoTimeZone = autoTimeZone,
+            unlockUntil = unlockFor?.let { instant + it },
+            protection = protection,
+            extraAllowed = setOf("com.example.keyboard"),
+            settingsPassUntil = settingsPassFor?.let { instant + it },
+            adminActive = adminActive,
+            setupDone = setupDone,
+            forceNight = forceNight,
+        )
+    }
+
+    private fun w(pkg: String, cls: String? = null, vararg texts: String) = Window(pkg, cls, texts.toList())
+
+    @Test fun `night blocks entertainment apps and settings`() {
+        for (p in listOf("com.google.android.youtube", "com.instagram.android", "com.facebook.katana", "com.android.settings"))
+            assertEquals(p, Verdict.BLOCK_NIGHT, Policy.decide(w(p), ctx(night)))
+    }
+
+    @Test fun `night allows calls whatsapp launcher and ime`() {
+        for (p in listOf("com.whatsapp", "com.samsung.android.dialer", "com.samsung.android.incallui",
+                "com.android.server.telecom", "com.sec.android.app.launcher", "com.example.keyboard"))
+            assertEquals(p, Verdict.ALLOW, Policy.decide(w(p), ctx(night)))
+    }
+
+    @Test fun `active unlock allows youtube at night`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.google.android.youtube"), ctx(night, unlockFor = Duration.ofMinutes(5))))
+
+    @Test fun `expired unlock blocks youtube at night`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("com.google.android.youtube"), ctx(night, unlockFor = Duration.ofSeconds(-1))))
+
+    @Test fun `day allows youtube`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.google.android.youtube"), ctx(day)))
+
+    @Test fun `force night blocks youtube in the day`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("com.google.android.youtube"), ctx(day, forceNight = true)))
+
+    @Test fun `app info of force sleep is guarded in the day`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decide(w("com.android.settings", null, "App info", "Force Sleep"), ctx(day)))
+
+    @Test fun `app info of other apps is allowed in the day`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.android.settings", null, "App info", "Chrome"), ctx(day)))
+
+    @Test fun `device admin screen is guarded`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decide(w("com.android.settings", "com.android.settings.DeviceAdminAdd"), ctx(day)))
+
+    @Test fun `device admin screen allowed while admin not yet active`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.android.settings", "com.android.settings.DeviceAdminAdd"), ctx(day, adminActive = false)))
+
+    @Test fun `guard is off until setup is done`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.android.settings", null, "Force Sleep"), ctx(day, setupDone = false)))
+
+    @Test fun `uninstall dialog is guarded even during an unlock`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decide(
+            w("com.google.android.packageinstaller", null, "Do you want to uninstall Force Sleep?"),
+            ctx(day, unlockFor = Duration.ofMinutes(5))))
+
+    @Test fun `guard matches app name case-insensitively in samsung accessibility`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decide(w("com.samsung.accessibility", null, "FORCE SLEEP"), ctx(day)))
+
+    @Test fun `manual time zone blocks youtube in the day`() =
+        assertEquals(Verdict.BLOCK_CLOCK, Policy.decide(w("com.google.android.youtube"), ctx(day, autoTimeZone = false)))
+
+    @Test fun `manual time blocks youtube in the day`() =
+        assertEquals(Verdict.BLOCK_CLOCK, Policy.decide(w("com.google.android.youtube"), ctx(day, autoTime = false)))
+
+    @Test fun `settings pass allows date settings while clock is manual`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.android.settings", null, "Date and time"),
+            ctx(day, autoTimeZone = false, settingsPassFor = Duration.ofMinutes(1))))
+
+    @Test fun `manual clock without pass blocks settings`() =
+        assertEquals(Verdict.BLOCK_CLOCK, Policy.decide(w("com.android.settings", null, "Date and time"), ctx(day, autoTime = false)))
+
+    @Test fun `manual clock still allows phone`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.samsung.android.dialer"), ctx(day, autoTime = false)))
+
+    @Test fun `protection off allows youtube at night`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(w("com.google.android.youtube"), ctx(night, protection = Protection.Off)))
+
+    @Test fun `pending disable still blocks at night`() {
+        val c = ctx(night)
+        val pending = Protection.DisablePending(c.nowInstant - Duration.ofHours(1))
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("com.google.android.youtube"), c.copy(protection = pending)))
+    }
+}
