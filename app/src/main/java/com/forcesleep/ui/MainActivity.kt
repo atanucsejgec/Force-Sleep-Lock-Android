@@ -1,12 +1,162 @@
 package com.forcesleep.ui
 
+import android.Manifest
 import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import com.forcesleep.admin.AdminReceiver
+import com.forcesleep.core.DISABLE_DELAY
+import com.forcesleep.core.Protection
+import com.forcesleep.core.UnlockQuota
+import com.forcesleep.core.effective
+import com.forcesleep.data.Store
+import com.forcesleep.service.Device
+import com.forcesleep.service.GuardService
+import com.forcesleep.service.ServiceWatch
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 class MainActivity : Activity() {
+    private lateinit var store: Store
+    private lateinit var list: LinearLayout
+    private val handler = Handler(Looper.getMainLooper())
+    private val ticker = object : Runnable {
+        override fun run() { render(); handler.postDelayed(this, 30_000) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(TextView(this).apply { text = "Force Sleep" })
+        store = Store(this)
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 64, 48, 64)
+        }
+        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(10, 12, 20)); addView(list) })
+        ServiceWatch.schedule(this)
     }
+
+    override fun onResume() { super.onResume(); handler.post(ticker) }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(ticker) }
+
+    // ---------- rendering ----------
+
+    private fun render() {
+        list.removeAllViews()
+        title("Force Sleep")
+        note("Every night 11:30 PM – 4:00 AM only Phone and WhatsApp work.")
+
+        val a11y = GuardService.isEnabled(this)
+        val admin = Device.isAdminActive(this)
+        val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        val notif = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val protection = store.protection.effective(Instant.now())
+
+        if (protection != Protection.Off) {
+            if (a11y && admin && battery && notif && !store.setupDone) store.setupDone = true
+            if (!store.setupDone || !a11y || !admin) {
+                heading("Setup")
+                step("1. Allow restricted settings", null,
+                    "Opens App info. Tap ⋮ (top right) → \"Allow restricted settings\". Needed once before step 2.") {
+                    open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+                step("2. Turn on Force Sleep in Accessibility", a11y,
+                    "Installed apps → Force Sleep → On.") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                step("3. Activate device admin", admin, "Stops Force Sleep being uninstalled.") {
+                    open(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, AdminReceiver.component(this))
+                        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Force Sleep being uninstalled on impulse."))
+                }
+                step("4. Allow running in background", battery, "So Samsung doesn't stop Force Sleep.") {
+                    open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                }
+                if (Build.VERSION.SDK_INT >= 33) step("5. Allow notifications", notif, "Warns you if protection ever stops.") {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                }
+                step("6. Samsung: never sleeping apps", null,
+                    "Settings → Battery → Background usage limits → Never sleeping apps → add Force Sleep.") {
+                    open(Intent(Settings.ACTION_SETTINGS))
+                }
+            }
+        }
+
+        heading("Status")
+        when (protection) {
+            Protection.On -> note(if (a11y) "✅ Protected" else "⚠️ Accessibility is off — protection is NOT running")
+            is Protection.DisablePending -> {
+                val left = Duration.between(Instant.now(), protection.requestedAt + DISABLE_DELAY)
+                note("⏳ Turning off in %d h %02d min. Night block still works until then.".format(left.toHours(), left.toMinutes() % 60))
+            }
+            Protection.Off -> note("Protection is off.")
+        }
+        val now = LocalDateTime.now()
+        note("Emergency unlocks left this week: ${UnlockQuota.unlocksLeft(store.unlockLog, now)} of ${UnlockQuota.MAX_PER_WEEK}")
+        store.unlockUntil?.takeIf { it.isAfter(Instant.now()) }?.let {
+            note("🔓 Unlocked for ${Duration.between(Instant.now(), it).toMinutes() + 1} more min")
+        }
+
+        heading("Unlock history")
+        val fmt = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a")
+        val log = store.unlockLog.reversed()
+        if (log.isEmpty()) note("No emergency unlocks yet.") else log.take(20).forEach { note("• " + it.format(fmt)) }
+
+        heading("Turn off")
+        when (protection) {
+            Protection.On -> {
+                note("Turning off takes 24 hours, so it can't be done on impulse.")
+                button("Disable protection (24 h)") { store.protection = Protection.DisablePending(Instant.now()); render() }
+            }
+            is Protection.DisablePending -> button("Cancel — keep protection on") { store.protection = Protection.On; render() }
+            Protection.Off -> {
+                button("Turn protection back on") {
+                    store.protection = Protection.On
+                    if (!Device.isAdminActive(this)) store.setupDone = false
+                    render()
+                }
+                button("Uninstall Force Sleep") {
+                    getSystemService(DevicePolicyManager::class.java).removeActiveAdmin(AdminReceiver.component(this))
+                    store.setupDone = false
+                    open(Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")))
+                }
+            }
+        }
+        GuardService.instance?.refresh()
+    }
+
+    // ---------- tiny view helpers ----------
+
+    private fun title(s: String) = add(TextView(this).apply { text = s; textSize = 30f; setTextColor(Color.WHITE) })
+    private fun heading(s: String) = add(TextView(this).apply {
+        text = s; textSize = 20f; setTextColor(Color.WHITE); setPadding(0, 48, 0, 8)
+    })
+    private fun note(s: String) = add(TextView(this).apply { text = s; textSize = 15f; setTextColor(Color.LTGRAY); setPadding(0, 6, 0, 6) })
+    private fun button(label: String, onClick: () -> Unit) = add(Button(this).apply {
+        text = label; isAllCaps = false; setOnClickListener { onClick() }
+    })
+
+    private fun step(label: String, done: Boolean?, hint: String, onClick: () -> Unit) {
+        val mark = when (done) { true -> "✅ "; false -> "⬜ "; null -> "• " }
+        button(mark + label) { onClick() }
+        note(hint)
+    }
+
+    private fun add(v: View) = list.addView(v)
+    private fun open(i: Intent) { runCatching { startActivity(i) } }
+
 }
