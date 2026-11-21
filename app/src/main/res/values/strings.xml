@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Force Sleep</string>
+    <string name="a11y_description">Force Sleep uses this to see which app is open, so it can block everything except Phone and WhatsApp from 11:30 PM to 4:00 AM, and to stop itself being switched off.</string>
 </resources>
