@@ -15,6 +15,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.forcesleep.core.CallUnlock
 import com.forcesleep.core.Schedule
 import com.forcesleep.core.UnlockQuota
 import com.forcesleep.core.Verdict
@@ -25,10 +26,11 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /** Full-screen block screen drawn above every app via TYPE_ACCESSIBILITY_OVERLAY. */
-class BlockOverlay(private val service: AccessibilityService, private val store: Store) {
+class BlockOverlay(private val service: AccessibilityService, private val store: Store, private val calls: CallWatcher) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private var view: View? = null
     private var shown: Verdict? = null
+    private var shownKey: String? = null
     private val audio = service.getSystemService(AudioManager::class.java)
     /** Holding media focus makes video/music apps underneath pause. */
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -37,7 +39,9 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
         .build()
 
     fun show(verdict: Verdict) {
-        if (shown == verdict && view != null) return
+        val key = "$verdict|${UnlockQuota.unlocksLeft(store.unlockLog, LocalDateTime.now())}|" +
+            CallUnlock.missedCount(store.callRecords, calls.since())
+        if (shown == verdict && shownKey == key && view != null) return
         hide()
         val v = build(verdict)
         val lp = WindowManager.LayoutParams(
@@ -52,6 +56,7 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
         wm.addView(v, lp)
         view = v
         shown = verdict
+        shownKey = key
         runCatching { audio.requestAudioFocus(focus) }
     }
 
@@ -60,6 +65,7 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
         view?.let { runCatching { wm.removeView(it) } }
         view = null
         shown = null
+        shownKey = null
     }
 
     private fun build(verdict: Verdict): View {
@@ -89,8 +95,16 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
                 text("Sleep time", 30f)
                 text("Phone unlocks at $end.\nCalls and WhatsApp still work.", 17f, Color.LTGRAY)
                 button("Open Phone") { launch(Intent(Intent.ACTION_DIAL)) }
-                button("Open WhatsApp") {
-                    service.packageManager.getLaunchIntentForPackage("com.whatsapp")?.let { launch(it) }
+                button("Go home") {
+                    hide()
+                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                }
+                val missed = CallUnlock.missedCount(store.callRecords, calls.since())
+                text("Need the phone? Call one of these.\nIf someone picks up, or after ${CallUnlock.MISSED_NEEDED} unanswered calls " +
+                    "(ringing ${CallUnlock.MIN_RING.seconds}+ s), the phone unlocks for ${CallUnlock.LENGTH.toMinutes()} min.\n" +
+                    "Unanswered calls tonight: $missed of ${CallUnlock.MISSED_NEEDED}", 15f, Color.LTGRAY)
+                for (n in CallUnlock.TRUSTED) button("Call $n") {
+                    launch(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$n")))
                 }
                 val left = UnlockQuota.unlocksLeft(store.unlockLog, LocalDateTime.now())
                 button("Emergency unlock ($left left this week)", enabled = left > 0) {

@@ -23,6 +23,7 @@ class GuardService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var store: Store
     private lateinit var overlay: BlockOverlay
+    private lateinit var calls: CallWatcher
 
     private val evaluate = Runnable { evaluateNow() }
     private val tick = object : Runnable {
@@ -34,7 +35,9 @@ class GuardService : AccessibilityService() {
 
     override fun onServiceConnected() {
         store = Store(this)
-        overlay = BlockOverlay(this, store)
+        calls = CallWatcher(this, store) { refresh() }
+        overlay = BlockOverlay(this, store, calls)
+        calls.start()
         instance = this
         handler.post(tick)
     }
@@ -68,6 +71,7 @@ class GuardService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        if (::calls.isInitialized) calls.stop()
         if (::overlay.isInitialized) overlay.hide()
         instance = null
         super.onDestroy()

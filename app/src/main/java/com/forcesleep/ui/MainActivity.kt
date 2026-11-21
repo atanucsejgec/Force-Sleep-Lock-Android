@@ -66,7 +66,8 @@ class MainActivity : Activity() {
         val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         val notif = (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
-            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
         val protection = store.protection.effective(Instant.now())
 
         if (protection != Protection.Off) {
@@ -87,9 +88,9 @@ class MainActivity : Activity() {
                 step("4. Allow running in background", battery, "So Samsung doesn't stop Force Sleep.") {
                     open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
                 }
-                step("5. Allow notifications and phone state", notif,
-                    "Warns you if protection stops, and lifts the block screen when a call rings.") {
-                    val perms = mutableListOf(Manifest.permission.READ_PHONE_STATE)
+                step("5. Allow notifications, phone and call logs", notif,
+                    "Warns you if protection stops, lifts the block screen when a call rings, and powers the call unlock.") {
+                    val perms = mutableListOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)
                     if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
                     requestPermissions(perms.toTypedArray(), 1)
                 }
@@ -117,8 +118,9 @@ class MainActivity : Activity() {
 
         heading("Unlock history")
         val fmt = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a")
-        val log = store.unlockLog.reversed()
-        if (log.isEmpty()) note("No emergency unlocks yet.") else log.take(20).forEach { note("• " + it.format(fmt)) }
+        val log = (store.unlockLog.map { it to "Emergency unlock" } + store.callUnlockLog.map { it to "Call unlock" })
+            .sortedByDescending { it.first }
+        if (log.isEmpty()) note("No unlocks yet.") else log.take(20).forEach { (t, kind) -> note("• ${t.format(fmt)} — $kind") }
 
         heading("Turn off")
         when (protection) {

@@ -1,6 +1,7 @@
 package com.forcesleep.data
 
 import android.content.Context
+import com.forcesleep.core.CallRecord
 import com.forcesleep.core.Protection
 import java.time.Instant
 import java.time.LocalDateTime
@@ -65,6 +66,35 @@ class Store(ctx: Context) {
         if (com.forcesleep.BuildConfig.DEBUG) prefs.edit().remove(K_LOG).remove(K_UNLOCK).apply()
     }
 
+    /** Recent outgoing calls (newest last, max 30): "number|endedMs|rangMs|answered". */
+    val callRecords: List<CallRecord>
+        get() = prefs.getString(K_CALLS, "")!!.split(';').filter { it.isNotBlank() }.mapNotNull {
+            val f = it.split('|')
+            if (f.size != 4) null else CallRecord(
+                f[0], Instant.ofEpochMilli(f[1].toLong()), java.time.Duration.ofMillis(f[2].toLong()), f[3] == "1")
+        }
+
+    fun addCallRecord(r: CallRecord) {
+        val entry = "${r.number.replace("|", "").replace(";", "")}|${r.endedAt.toEpochMilli()}|${r.rang.toMillis()}|${if (r.answered) 1 else 0}"
+        val list = (prefs.getString(K_CALLS, "")!!.split(';').filter { it.isNotBlank() } + entry).takeLast(30)
+        prefs.edit().putString(K_CALLS, list.joinToString(";")).apply()
+    }
+
+    var lastCallUnlockAt: Instant?
+        get() = instant(K_CALL_UNLOCK)
+        set(v) = putInstant(K_CALL_UNLOCK, v)
+
+    /** Local date-times of call unlocks, oldest first. */
+    val callUnlockLog: List<LocalDateTime>
+        get() = prefs.getString(K_CALL_LOG, "")!!.split(',').filter { it.isNotBlank() }
+            .map { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.toLong()), ZoneId.systemDefault()) }
+
+    fun addCallUnlock(at: Instant) {
+        val old = prefs.getString(K_CALL_LOG, "")!!
+        val ms = at.toEpochMilli()
+        prefs.edit().putString(K_CALL_LOG, if (old.isEmpty()) "$ms" else "$old,$ms").apply()
+    }
+
     private fun instant(k: String): Instant? =
         if (prefs.contains(k)) Instant.ofEpochMilli(prefs.getLong(k, 0)) else null
 
@@ -81,6 +111,9 @@ class Store(ctx: Context) {
         const val K_PASS = "settings_pass_until"
         const val K_SETUP = "setup_done"
         const val K_LOG = "unlock_log"
+        const val K_CALLS = "call_records"
+        const val K_CALL_UNLOCK = "last_call_unlock"
+        const val K_CALL_LOG = "call_unlock_log"
         const val K_DBG_NIGHT = "debug_force_night"
         const val K_DBG_DAY = "debug_force_day"
         const val K_DBG_SHORT = "debug_short_timers"

@@ -18,4 +18,10 @@ object Schedule {
         val today = now.toLocalDate().atTime(END)
         return if (now.isAfter(today)) today.plusDays(1) else today
     }
+
+    /** The most recent 23:30 at or before [now] — the start of tonight's block. */
+    fun blockStartedAt(now: LocalDateTime): LocalDateTime {
+        val today = now.toLocalDate().atTime(START)
+        return if (now.isBefore(today)) today.minusDays(1) else today
+    }
 }
