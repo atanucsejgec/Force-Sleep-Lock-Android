@@ -14,6 +14,10 @@ import android.app.Notification
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.telephony.TelephonyManager
+import android.content.Intent
+import android.os.Build
+import com.forcesleep.core.Lend
+import com.forcesleep.core.LendTarget
 import com.forcesleep.core.Policy
 import com.forcesleep.core.Verdict
 import com.forcesleep.core.Window
@@ -44,6 +48,7 @@ class GuardService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!::store.isInitialized) return
+        if (instance !== this) return // an old copy left alive after a rebind; the newest connected copy rules
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             val n = event.parcelableData as? Notification
             val pkg = event.packageName?.toString()
@@ -56,6 +61,7 @@ class GuardService : AccessibilityService() {
         }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
+            if (pkg == "com.android.systemui") closeShadeIfLent()
             val cls = event.className?.toString()
             // Only real screens (activities/dialogs), not view classes like FrameLayout.
             if (pkg != null && cls != null && !cls.startsWith("android.widget.") && !cls.startsWith("android.view.")) {
@@ -73,7 +79,7 @@ class GuardService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         if (::calls.isInitialized) calls.stop()
         if (::overlay.isInitialized) overlay.hide()
-        instance = null
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
@@ -81,8 +87,10 @@ class GuardService : AccessibilityService() {
     fun refresh() = handler.post(evaluate)
 
     private fun evaluateNow() {
+        if (instance !== this) { handler.removeCallbacksAndMessages(null); if (::overlay.isInitialized) overlay.hide(); return }
         val ws = visibleWindows()
         if (ws.isEmpty()) { Log.d(TAG, "no readable windows; keeping state"); return }
+        ws.firstOrNull { it.pkg !in NOT_LENDABLE }?.let { lastApp = it }
         val verdict = Policy.decideAll(ws, Device.policyContext(this, store, callAlert = isCallAlert()))
         Log.d(TAG, ws.joinToString(" + ") { "${it.pkg} ${it.className}" } + " -> $verdict")
         if (verdict == Verdict.ALLOW) overlay.hide() else overlay.show(verdict)
@@ -120,15 +128,81 @@ class GuardService : AccessibilityService() {
             collectTexts(root, texts)
             if (root.findAccessibilityNodeInfosByText(Policy.APP_NAME).isNotEmpty()) texts += Policy.APP_NAME
             val cls = lastScreen?.takeIf { it.first == pkg }?.second
-            out += Window(pkg, cls, texts, isSystemApp(pkg))
+            out += window(pkg, cls, texts, root)
         }
         if (out.isEmpty()) {
             val root = rootInActiveWindow ?: return out
             val pkg = root.packageName?.toString() ?: return out
             val texts = mutableListOf<String>().also { collectTexts(root, it) }
-            out += Window(pkg, lastScreen?.takeIf { it.first == pkg }?.second, texts, isSystemApp(pkg))
+            out += window(pkg, lastScreen?.takeIf { it.first == pkg }?.second, texts, root)
         }
         return out
+    }
+
+    private fun window(pkg: String, cls: String?, texts: List<String>, root: AccessibilityNodeInfo): Window {
+        if (pkg !in Lend.WHATSAPP) return Window(pkg, cls, texts, isSystemApp(pkg))
+        val chat = root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
+            .firstNotNullOfOrNull { it.text?.toString() }
+        val list = root.findAccessibilityNodeInfosByViewId("$pkg:id/conversations_row_contact_name").isNotEmpty()
+        return Window(pkg, cls, texts, isSystemApp(pkg), chatTitle = chat, showsChatList = list)
+    }
+
+    // ---------- lend mode ----------
+
+    private var lastShadeClose = 0L
+
+    /** Called from the "Lock here" notification action. Returns a message for the owner. */
+    fun lockHere(): String {
+        if (!store.lendArmed && store.lend == null) return "Start lend mode in Force Sleep first."
+        val w = lastApp ?: return "Open the app you want to lend first."
+        Log.d(TAG, "lend target ${w.pkg} ${w.className} chat=${w.chatTitle != null}")
+        val target = LendTarget(w.pkg, if (w.pkg in Lend.WHATSAPP) w.chatTitle else null)
+        store.lend = target
+        store.lendArmed = false
+        val what = describe(target)
+        LendNotice.locked(this, what)
+        closeShade()
+        refresh()
+        return "Locked to $what"
+    }
+
+    fun describe(t: LendTarget): String {
+        val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(t.pkg, 0)).toString() }
+            catch (_: PackageManager.NameNotFoundException) { t.pkg }
+        return if (t.chat != null) "$label · ${t.chat}" else label
+    }
+
+    /** "Back to …" on the lend screen: reopen the lent app and, for WhatsApp, the lent chat. */
+    fun returnToTarget() {
+        val t = store.lend ?: return
+        overlay.hide()
+        if (t.chat != null && clickChat(t)) return
+        packageManager.getLaunchIntentForPackage(t.pkg)?.let {
+            runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        if (t.chat != null) handler.postDelayed({ clickChat(t) }, 900)
+    }
+
+    private fun clickChat(t: LendTarget): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName?.toString() != t.pkg) return false
+        val row = root.findAccessibilityNodeInfosByViewId("${t.pkg}:id/conversations_row_contact_name")
+            .firstOrNull { it.text?.toString() == t.chat } ?: return false
+        var n: AccessibilityNodeInfo? = row
+        while (n != null && !n.isClickable) n = n.parent
+        return n?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
+
+    private fun closeShadeIfLent() {
+        if (store.lend == null) return
+        val now = System.currentTimeMillis()
+        if (now - lastShadeClose < 400) return
+        lastShadeClose = now
+        closeShade()
+    }
+
+    private fun closeShade() {
+        if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
     }
 
     private val systemAppCache = HashMap<String, Boolean>()
@@ -159,6 +233,11 @@ class GuardService : AccessibilityService() {
         private const val TICK_MS = 15_000L
         private const val MAX_NODES = 300
         private const val CALL_GRACE_MS = 30_000L
+        /** Never a lend target: system UI, Android itself, our own screens, the home screen. */
+        private val NOT_LENDABLE = setOf("com.android.systemui", "android", "com.forcesleep", "com.sec.android.app.launcher")
+
+        /** The last real app on screen (not system UI / launcher / us) — what "Lock here" locks to. */
+        @Volatile private var lastApp: Window? = null
 
         @Volatile var instance: GuardService? = null
             private set

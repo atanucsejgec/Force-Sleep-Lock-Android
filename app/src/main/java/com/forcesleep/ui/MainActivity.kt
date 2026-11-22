@@ -130,6 +130,12 @@ class MainActivity : Screen() {
             if (activeContacts > 0) Ui.chip(this, "$activeContacts", Ui.GOOD) else null,
         ) { open(Intent(this, CallUnlockActivity::class.java)) }
 
+        navCard("Lend mode", "🤝",
+            if (store.lendArmed) "Waiting — open the app or chat, then tap the notification."
+            else "Lending your phone? Lock it to one app or one WhatsApp chat.",
+            if (store.lendArmed) Ui.chip(this, "Ready", Ui.ACCENT) else null,
+        ) { open(Intent(this, LendActivity::class.java)) }
+
         // ---- history ----
         run {
             val c = card("Unlock history", "🕑")

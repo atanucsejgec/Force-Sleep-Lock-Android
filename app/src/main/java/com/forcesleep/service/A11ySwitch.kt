@@ -59,6 +59,7 @@ object A11ySwitch {
     /** Switches protection off until [until]; an alarm (and the 15-min watchdog) switches it back on. */
     fun startPayment(ctx: Context, until: Instant): Boolean {
         if (!canWrite(ctx) || !hasUsageAccess(ctx)) return false
+        if (Store(ctx).lend != null) return false // never switch the guard off while the phone is lent
         Store(ctx).paymentUntil = until
         ctx.startForegroundService(Intent(ctx, PaymentWatchService::class.java))
         ctx.getSystemService(AlarmManager::class.java)

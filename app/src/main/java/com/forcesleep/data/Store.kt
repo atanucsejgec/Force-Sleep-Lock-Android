@@ -122,6 +122,16 @@ class Store(ctx: Context) {
         prefs.edit().putString(K_CALL_LOG, if (old.isEmpty()) "$ms" else "$old,$ms").apply()
     }
 
+    /** Lend mode: the app/chat the phone is locked to while lent. */
+    var lend: com.forcesleep.core.LendTarget?
+        get() = com.forcesleep.core.LendTarget.decode(prefs.getString("lend", null))
+        set(v) = prefs.edit().putString("lend", v?.encode()).apply()
+
+    /** Lend mode is waiting for the owner to tap "Lock here". */
+    var lendArmed: Boolean
+        get() = prefs.getBoolean("lend_armed", false)
+        set(v) = prefs.edit().putBoolean("lend_armed", v).apply()
+
     private fun instant(k: String): Instant? =
         if (prefs.contains(k)) Instant.ofEpochMilli(prefs.getLong(k, 0)) else null
 

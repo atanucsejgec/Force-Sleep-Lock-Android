@@ -65,6 +65,11 @@ class WatchReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) ServiceWatch.schedule(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            // After a reboot the lock screen needs the owner's PIN anyway, so a lend ends here.
+            Store(context).apply { lend = null; lendArmed = false }
+            LendNotice.cancel(context)
+            ServiceWatch.schedule(context)
+        }
     }
 }

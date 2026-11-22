@@ -158,6 +158,19 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
                 spacer(28)
                 root.addView(Ui.primaryButton(ctx, "Go home") { goHome() })
             }
+            Verdict.BLOCK_LEND -> {
+                val guard = service as? GuardService
+                val what = store.lend?.let { guard?.describe(it) } ?: "one app"
+                centered("🤝", 64f)
+                centered("This phone is lent", 28f, bold = true, topDp = 8)
+                centered("Only this can be used right now:", 16f, Ui.MUTED, topDp = 8)
+                chip(what, Ui.ACCENT)
+                spacer(28)
+                root.addView(Ui.primaryButton(ctx, "Back to ${store.lend?.chat ?: what}") { guard?.returnToTarget() })
+                root.addView(Ui.secondaryButton(ctx, "Owner: end lend mode") {
+                    hide(); launch(Intent(service, com.forcesleep.ui.LendUnlockActivity::class.java))
+                })
+            }
             Verdict.ALLOW -> {}
         }
         root.post { root.requestFocus() }

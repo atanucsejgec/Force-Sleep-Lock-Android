@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Granted once over adb; lets payment mode and the watchdog switch the service on/off. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -39,6 +40,13 @@
 
         <activity android:name=".ui.PaymentActivity" android:exported="false" />
         <activity android:name=".ui.CallUnlockActivity" android:exported="false" />
+        <activity android:name=".ui.LendActivity" android:exported="false" />
+        <activity
+            android:name=".ui.LendUnlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.forcesleep.lend"
+            android:launchMode="singleTask" />
 
         <activity
             android:name=".ui.UnlockActivity"
@@ -72,6 +80,7 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".service.WatchReceiver" android:exported="false" />
+        <receiver android:name=".service.LendReceiver" android:exported="false" />
         <receiver android:name=".service.PaymentEndReceiver" android:exported="false" />
         <service
             android:name=".service.PaymentWatchService"

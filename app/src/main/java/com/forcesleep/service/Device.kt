@@ -33,6 +33,7 @@ object Device {
             setupDone = store.setupDone,
             forceNight = store.debugForceNight,
             callAlert = callAlert,
+            lend = store.lend,
         )
     }
 

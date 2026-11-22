@@ -21,6 +21,7 @@ class PolicyTest {
         setupDone: Boolean = true,
         forceNight: Boolean = false,
         callAlert: Boolean = false,
+        lend: LendTarget? = null,
     ): PolicyContext {
         val instant = now.toInstant(ZoneOffset.UTC)
         return PolicyContext(
@@ -36,6 +37,7 @@ class PolicyTest {
             setupDone = setupDone,
             forceNight = forceNight,
             callAlert = callAlert,
+            lend = lend,
         )
     }
 
@@ -167,4 +169,24 @@ class PolicyTest {
 
     @Test fun `night still blocks shopping`() =
         assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("in.amazon.mShop.android.shopping"), ctx(night)))
+
+    // ---- lend mode ----
+
+    @Test fun `lend blocks other apps in the daytime`() =
+        assertEquals(Verdict.BLOCK_LEND, Policy.decide(w("com.instagram.android"), ctx(day, lend = LendTarget("com.android.chrome", null))))
+
+    @Test fun `lend applies even with protection off`() =
+        assertEquals(Verdict.BLOCK_LEND, Policy.decide(w("com.instagram.android"),
+            ctx(day, protection = Protection.Off, lend = LendTarget("com.android.chrome", null))))
+
+    @Test fun `lend never lifts the night block`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("com.android.chrome"), ctx(night, lend = LendTarget("com.android.chrome", null))))
+
+    @Test fun `lend wins over night for other apps`() =
+        assertEquals(Verdict.BLOCK_LEND, Policy.decideAll(listOf(w("com.instagram.android")),
+            ctx(night, lend = LendTarget("com.whatsapp", "Mom"))))
+
+    @Test fun `samsung pin prompt naming us is not a guard screen`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(
+            Window("com.samsung.android.biometrics.app.setting", null, listOf("Force Sleep", "End lend mode"), isSystemApp = true), ctx(day)))
 }
