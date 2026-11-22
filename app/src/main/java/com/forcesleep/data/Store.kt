@@ -2,6 +2,8 @@ package com.forcesleep.data
 
 import android.content.Context
 import com.forcesleep.core.CallRecord
+import com.forcesleep.core.PaymentApp
+import com.forcesleep.core.PaymentApps
 import com.forcesleep.core.Protection
 import com.forcesleep.core.TrustedNumber
 import java.time.Instant
@@ -107,6 +109,27 @@ class Store(ctx: Context) {
     private fun saveTrusted(list: List<TrustedNumber>) =
         prefs.edit().putString(K_TRUSTED, list.joinToString(";") { "${it.digits}|${it.addedAt.toEpochMilli()}" }).apply()
 
+    /** Apps allowed during payment mode ("pkg|addedMs;..."); seeded with the defaults on first use. */
+    val paymentApps: List<PaymentApp>
+        get() {
+            if (!prefs.contains(K_PAY_APPS)) savePaymentApps(PaymentApps.DEFAULTS.map { PaymentApp(it, Instant.EPOCH) })
+            return prefs.getString(K_PAY_APPS, "")!!.split(';').filter { it.isNotBlank() }.mapNotNull {
+                val f = it.split('|')
+                if (f.size != 2) null else PaymentApp(f[0], Instant.ofEpochMilli(f[1].toLong()))
+            }
+        }
+
+    fun addPaymentApp(pkg: String, at: Instant) {
+        val list = paymentApps
+        if (list.none { it.pkg == pkg }) savePaymentApps(list + PaymentApp(pkg, at))
+    }
+
+    fun removePaymentApp(pkg: String) = savePaymentApps(paymentApps.filter { it.pkg != pkg })
+
+    private fun savePaymentApps(list: List<PaymentApp>) {
+        prefs.edit().putString(K_PAY_APPS, list.joinToString(";") { "${it.pkg}|${it.addedAt.toEpochMilli()}" }).commit()
+    }
+
     var lastCallUnlockAt: Instant?
         get() = instant(K_CALL_UNLOCK)
         set(v) = putInstant(K_CALL_UNLOCK, v)
@@ -138,6 +161,7 @@ class Store(ctx: Context) {
         const val K_PASS = "settings_pass_until"
         const val K_SETUP = "setup_done"
         const val K_PAY = "payment_until"
+        const val K_PAY_APPS = "payment_apps"
         const val K_LOG = "unlock_log"
         const val K_CALLS = "call_records"
         const val K_TRUSTED = "trusted_numbers"

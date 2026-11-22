@@ -2,6 +2,8 @@ package com.forcesleep.service
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.AppOpsManager
+import android.os.Process
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -19,6 +21,14 @@ import java.time.Instant
 object A11ySwitch {
     fun canWrite(ctx: Context) =
         ctx.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    /** Usage access (granted once over adb: appops set com.forcesleep GET_USAGE_STATS allow). */
+    fun hasUsageAccess(ctx: Context): Boolean {
+        val ops = ctx.getSystemService(AppOpsManager::class.java)
+        @Suppress("DEPRECATION")
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName) ==
+            AppOpsManager.MODE_ALLOWED
+    }
 
     private fun me(ctx: Context) = ComponentName(ctx, GuardService::class.java).flattenToString()
 
@@ -48,8 +58,9 @@ object A11ySwitch {
 
     /** Switches protection off until [until]; an alarm (and the 15-min watchdog) switches it back on. */
     fun startPayment(ctx: Context, until: Instant): Boolean {
-        if (!canWrite(ctx)) return false
+        if (!canWrite(ctx) || !hasUsageAccess(ctx)) return false
         Store(ctx).paymentUntil = until
+        ctx.startForegroundService(Intent(ctx, PaymentWatchService::class.java))
         ctx.getSystemService(AlarmManager::class.java)
             .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until.toEpochMilli(), endIntent(ctx))
         return disable(ctx)
@@ -59,6 +70,7 @@ object A11ySwitch {
         Store(ctx).paymentUntil = null
         ctx.getSystemService(AlarmManager::class.java).cancel(endIntent(ctx))
         enable(ctx)
+        ctx.stopService(Intent(ctx, PaymentWatchService::class.java))
     }
 
     fun inPayment(ctx: Context): Boolean = Store(ctx).paymentUntil?.isAfter(Instant.now()) == true

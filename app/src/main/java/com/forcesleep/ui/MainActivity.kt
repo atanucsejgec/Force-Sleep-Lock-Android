@@ -131,7 +131,8 @@ class MainActivity : Activity() {
         if (protection != Protection.Off) {
             val payUntil = store.paymentUntil?.takeIf { it.isAfter(Instant.now()) }
             when {
-                !A11ySwitch.canWrite(this) -> note("Needs a one-time setup from a computer (adb).")
+                !A11ySwitch.canWrite(this) || !A11ySwitch.hasUsageAccess(this) ->
+                    note("Needs a one-time setup from a computer (adb).")
                 payUntil != null -> {
                     note("Protection is paused so payment apps work. It comes back in " +
                         "${Duration.between(Instant.now(), payUntil).seconds / 60 + 1} min.")
@@ -139,7 +140,8 @@ class MainActivity : Activity() {
                 }
                 else -> {
                     note("Payment apps refuse to open while Force Sleep is on. This pauses protection for " +
-                        "${PaymentMode.LENGTH.toMinutes()} min so you can pay. At night it only works while unlocked.")
+                        "${PaymentMode.LENGTH.toMinutes()} min so you can pay — only payment apps, Phone and WhatsApp. " +
+                        "Opening anything else turns protection back on at once. At night it only works while unlocked.")
                     val end = PaymentMode.endsAt(LocalDateTime.now(), ZoneId.systemDefault(), store.unlockUntil)
                     val ctxNow = Device.policyContext(this, store)
                     val clockOk = ctxNow.autoTime && ctxNow.autoTimeZone
@@ -149,6 +151,30 @@ class MainActivity : Activity() {
                     }
                 }
             }
+        }
+
+        heading("Payment apps")
+        note("Apps allowed during payment mode. New ones start working 24 hours after you add them.")
+        val payApps = store.paymentApps
+        for (app in payApps) {
+            val label = appLabel(app.pkg)
+            val status = if (app.isActiveAt(nowPay())) "active" else {
+                val left = Duration.between(nowPay(), app.addedAt + com.forcesleep.core.PaymentApp.ACTIVATION_DELAY)
+                "active in %d h %02d min".format(left.toHours(), left.toMinutes() % 60)
+            }
+            note("• $label — $status")
+            button("Remove $label") { store.removePaymentApp(app.pkg); render() }
+        }
+        if (!showAppPicker) button("Add payment app…") { showAppPicker = true; render() }
+        else {
+            note("Tap an app to add it (active in 24 h):")
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            packageManager.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.packageName }.distinct()
+                .filter { p -> p != packageName && payApps.none { it.pkg == p } }
+                .sortedBy { appLabel(it).lowercase() }
+                .forEach { p -> button(appLabel(p)) { store.addPaymentApp(p, Instant.now()); showAppPicker = false; render() } }
+            button("Cancel") { showAppPicker = false; render() }
         }
 
         heading("Call unlock contacts")
@@ -205,6 +231,12 @@ class MainActivity : Activity() {
         }
         GuardService.instance?.refresh()
     }
+
+    private var showAppPicker = false
+    private fun nowPay(): Instant = Instant.now()
+    private fun appLabel(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: PackageManager.NameNotFoundException) { pkg }
 
     // ---------- tiny view helpers ----------
 

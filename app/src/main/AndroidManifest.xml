@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <!-- Granted once over adb; lets payment mode and the watchdog switch the service on/off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <!-- Sideloaded app: must classify every installed package as system/user. -->
@@ -66,6 +70,14 @@
         </receiver>
         <receiver android:name=".service.WatchReceiver" android:exported="false" />
         <receiver android:name=".service.PaymentEndReceiver" android:exported="false" />
+        <service
+            android:name=".service.PaymentWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Ends payment mode if a non-payment app is opened while the blocker is paused." />
+        </service>
         <receiver android:name=".service.BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
