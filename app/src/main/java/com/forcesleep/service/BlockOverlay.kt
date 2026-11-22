@@ -2,7 +2,6 @@ package com.forcesleep.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -12,20 +11,22 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import com.forcesleep.core.CallUnlock
 import com.forcesleep.core.Schedule
 import com.forcesleep.core.UnlockQuota
 import com.forcesleep.core.Verdict
 import com.forcesleep.data.Store
+import com.forcesleep.ui.Ui
 import com.forcesleep.ui.UnlockActivity
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /** Full-screen block screen drawn above every app via TYPE_ACCESSIBILITY_OVERLAY. */
+private const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+
 class BlockOverlay(private val service: AccessibilityService, private val store: Store, private val calls: CallWatcher) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private var view: View? = null
@@ -69,69 +70,83 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
     }
 
     private fun build(verdict: Verdict): View {
-        val root = object : LinearLayout(service) {
+        val ctx = service
+        val root = object : LinearLayout(ctx) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean =
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
         }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(10, 12, 20))
-            setPadding(64, 64, 64, 64)
+            setBackgroundColor(Ui.BG)
+            val p = Ui.dp(ctx, 28)
+            setPadding(p, p, p, p)
             isFocusable = true
             isFocusableInTouchMode = true
         }
 
-        fun text(s: String, size: Float, color: Int = Color.WHITE) = root.addView(TextView(service).apply {
-            text = s; textSize = size; setTextColor(color); gravity = Gravity.CENTER; setPadding(0, 16, 0, 16)
-        })
-        fun button(label: String, enabled: Boolean = true, onClick: () -> Unit) = root.addView(Button(service).apply {
-            text = label; isEnabled = enabled; isAllCaps = false; setOnClickListener { onClick() }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 24 })
+        fun centered(s: String, size: Float, color: Int = Ui.TEXT, bold: Boolean = false, topDp: Int = 0) =
+            root.addView(Ui.text(ctx, s, size, color, bold).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, Ui.dp(ctx, topDp), 0, 0)
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+        fun chip(s: String, color: Int) = root.addView(Ui.chip(ctx, s, color).apply { textSize = 14f },
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = Ui.dp(ctx, 14); gravity = Gravity.CENTER_HORIZONTAL })
+        fun spacer(dp: Int) = root.addView(View(ctx), LinearLayout.LayoutParams(1, Ui.dp(ctx, dp)))
+        fun goHome() { hide(); service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
 
         when (verdict) {
             Verdict.BLOCK_NIGHT -> {
                 val end = Schedule.blockEndsAt(LocalDateTime.now()).format(DateTimeFormatter.ofPattern("h:mm a"))
-                text("🌙", 56f)
-                text("Sleep time", 30f)
-                text("Phone unlocks at $end.\nCalls and WhatsApp still work.", 17f, Color.LTGRAY)
-                button("Open Phone") { launch(Intent(Intent.ACTION_DIAL)) }
-                button("Go home") {
-                    hide()
-                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-                }
+                centered("🌙", 64f)
+                centered("Sleep time", 34f, bold = true, topDp = 8)
+                centered("Put the phone down and rest.", 16f, Ui.MUTED, topDp = 4)
+                chip("Unlocks at $end", Ui.ACCENT)
+                spacer(28)
+                root.addView(Ui.primaryButton(ctx, "Open Phone") { launch(Intent(Intent.ACTION_DIAL)) })
+                root.addView(Ui.secondaryButton(ctx, "Go home") { goHome() })
+
                 val now = Instant.now()
                 if (store.trustedNumbers.any { it.isActiveAt(now) }) {
                     val missed = CallUnlock.missedCount(store.callRecords, calls.since(), store.trustedNumbers)
-                    text("Need the phone? Call one of your trusted contacts from the Phone app.\n" +
-                        "If someone picks up, or after ${CallUnlock.MISSED_NEEDED} unanswered calls " +
-                        "(ringing ${CallUnlock.MIN_RING.seconds}+ s), the phone unlocks for ${CallUnlock.LENGTH.toMinutes()} min.\n" +
-                        "Unanswered calls tonight: $missed of ${CallUnlock.MISSED_NEEDED}", 15f, Color.LTGRAY)
+                    val card = Ui.card(ctx)
+                    card.addView(Ui.cardTitle(ctx, "Need your phone?", "📞"))
+                    card.addView(Ui.text(ctx, "Call a trusted contact from the Phone app. If they pick up — or after " +
+                        "${CallUnlock.MISSED_NEEDED} unanswered calls — you get ${CallUnlock.LENGTH.toMinutes()} min.", 14f))
+                    val dots = "●".repeat(missed.coerceAtMost(CallUnlock.MISSED_NEEDED)) +
+                        "○".repeat((CallUnlock.MISSED_NEEDED - missed).coerceAtLeast(0))
+                    card.addView(Ui.row(ctx, "Unanswered calls", Ui.chip(ctx, "$dots  $missed / ${CallUnlock.MISSED_NEEDED}", Ui.WARN), null, null))
+                    root.addView(card, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = Ui.dp(ctx, 24) })
                 }
+
                 val left = UnlockQuota.unlocksLeft(store.unlockLog, LocalDateTime.now())
-                button("Emergency unlock ($left left this week)", enabled = left > 0) {
-                    hide()
-                    launch(Intent(service, UnlockActivity::class.java))
-                }
+                spacer(8)
+                root.addView(Ui.text(ctx, if (left > 0) "Emergency unlock · $left left this week" else "No emergency unlocks left this week",
+                    14f, Ui.MUTED).apply {
+                    gravity = Gravity.CENTER
+                    val p = Ui.dp(ctx, 14)
+                    setPadding(p, p, p, p)
+                    if (left > 0) setOnClickListener { hide(); launch(Intent(service, UnlockActivity::class.java)) }
+                    else alpha = 0.5f
+                }, LinearLayout.LayoutParams(MATCH, WRAP))
             }
             Verdict.BLOCK_CLOCK -> {
-                text("⏰", 56f)
-                text("Automatic time is off", 26f)
-                text("Turn on automatic date & time and automatic time zone to use your phone.", 17f, Color.LTGRAY)
-                button("Fix date & time") {
+                centered("⏰", 64f)
+                centered("Automatic time is off", 28f, bold = true, topDp = 8)
+                centered("Turn on automatic date & time and automatic time zone to use your phone.", 16f, Ui.MUTED, topDp = 8)
+                spacer(28)
+                root.addView(Ui.primaryButton(ctx, "Fix date & time") {
                     store.settingsPassUntil = Instant.now().plusSeconds(120)
                     hide()
                     launch(Intent(Settings.ACTION_DATE_SETTINGS))
-                }
-                button("Open Phone") { launch(Intent(Intent.ACTION_DIAL)) }
+                })
+                root.addView(Ui.secondaryButton(ctx, "Open Phone") { launch(Intent(Intent.ACTION_DIAL)) })
             }
             Verdict.BLOCK_GUARD -> {
-                text("🔒", 56f)
-                text("Force Sleep is protected", 26f)
-                text("To turn it off, open Force Sleep and tap \"Disable protection\". It takes 24 hours.", 17f, Color.LTGRAY)
-                button("Go home") {
-                    hide()
-                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-                }
+                centered("🔒", 64f)
+                centered("Force Sleep is protected", 28f, bold = true, topDp = 8)
+                centered("To turn it off, open Force Sleep and tap \"Disable protection\". It takes 24 hours.", 16f, Ui.MUTED, topDp = 8)
+                spacer(28)
+                root.addView(Ui.primaryButton(ctx, "Go home") { goHome() })
             }
             Verdict.ALLOW -> {}
         }

@@ -37,6 +37,9 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".ui.PaymentActivity" android:exported="false" />
+        <activity android:name=".ui.CallUnlockActivity" android:exported="false" />
+
         <activity
             android:name=".ui.UnlockActivity"
             android:exported="false"
