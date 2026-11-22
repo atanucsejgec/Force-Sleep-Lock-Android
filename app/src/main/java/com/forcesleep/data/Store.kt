@@ -35,6 +35,11 @@ class Store(ctx: Context) {
         get() = instant(K_PASS)
         set(v) = putInstant(K_PASS, v)
 
+    /** Payment mode: protection is switched off until this moment. */
+    var paymentUntil: Instant?
+        get() = instant(K_PAY)
+        set(v) = putInstant(K_PAY, v)
+
     var setupDone: Boolean
         get() = prefs.getBoolean(K_SETUP, false)
         set(v) = prefs.edit().putBoolean(K_SETUP, v).apply()
@@ -132,6 +137,7 @@ class Store(ctx: Context) {
         const val K_UNLOCK = "unlock_until"
         const val K_PASS = "settings_pass_until"
         const val K_SETUP = "setup_done"
+        const val K_PAY = "payment_until"
         const val K_LOG = "unlock_log"
         const val K_CALLS = "call_records"
         const val K_TRUSTED = "trusted_numbers"

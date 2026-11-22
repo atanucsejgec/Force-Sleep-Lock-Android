@@ -24,4 +24,10 @@ object Schedule {
         val today = now.toLocalDate().atTime(START)
         return if (now.isBefore(today)) today.minusDays(1) else today
     }
+
+    /** The next 23:30 at or after [now]. */
+    fun nextBlockStart(now: LocalDateTime): LocalDateTime {
+        val today = now.toLocalDate().atTime(START)
+        return if (now.isAfter(today)) today.plusDays(1) else today
+    }
 }

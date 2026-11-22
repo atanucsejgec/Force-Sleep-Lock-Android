@@ -23,17 +23,20 @@ import android.widget.TextView
 import com.forcesleep.admin.AdminReceiver
 import com.forcesleep.core.CallUnlock
 import com.forcesleep.core.DISABLE_DELAY
+import com.forcesleep.core.PaymentMode
 import com.forcesleep.core.TrustedNumber
 import com.forcesleep.core.Protection
 import com.forcesleep.core.UnlockQuota
 import com.forcesleep.core.effective
 import com.forcesleep.data.Store
+import com.forcesleep.service.A11ySwitch
 import com.forcesleep.service.Device
 import com.forcesleep.service.GuardService
 import com.forcesleep.service.ServiceWatch
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class MainActivity : Activity() {
@@ -107,7 +110,11 @@ class MainActivity : Activity() {
 
         heading("Status")
         when (protection) {
-            Protection.On -> note(if (a11y) "✅ Protected" else "⚠️ Accessibility is off — protection is NOT running")
+            Protection.On -> note(when {
+                a11y -> "✅ Protected"
+                A11ySwitch.inPayment(this) -> "💳 Payment mode — protection paused"
+                else -> "⚠️ Accessibility is off — protection is NOT running"
+            })
             is Protection.DisablePending -> {
                 val left = Duration.between(Instant.now(), protection.requestedAt + DISABLE_DELAY)
                 note("⏳ Turning off in %d h %02d min. Night block still works until then.".format(left.toHours(), left.toMinutes() % 60))
@@ -118,6 +125,30 @@ class MainActivity : Activity() {
         note("Emergency unlocks left this week: ${UnlockQuota.unlocksLeft(store.unlockLog, now)} of ${UnlockQuota.MAX_PER_WEEK}")
         store.unlockUntil?.takeIf { it.isAfter(Instant.now()) }?.let {
             note("🔓 Unlocked for ${Duration.between(Instant.now(), it).toMinutes() + 1} more min")
+        }
+
+        heading("Payment mode")
+        if (protection != Protection.Off) {
+            val payUntil = store.paymentUntil?.takeIf { it.isAfter(Instant.now()) }
+            when {
+                !A11ySwitch.canWrite(this) -> note("Needs a one-time setup from a computer (adb).")
+                payUntil != null -> {
+                    note("Protection is paused so payment apps work. It comes back in " +
+                        "${Duration.between(Instant.now(), payUntil).seconds / 60 + 1} min.")
+                    button("End payment mode now") { A11ySwitch.endPayment(this); render() }
+                }
+                else -> {
+                    note("Payment apps refuse to open while Force Sleep is on. This pauses protection for " +
+                        "${PaymentMode.LENGTH.toMinutes()} min so you can pay. At night it only works while unlocked.")
+                    val end = PaymentMode.endsAt(LocalDateTime.now(), ZoneId.systemDefault(), store.unlockUntil)
+                    val ctxNow = Device.policyContext(this, store)
+                    val clockOk = ctxNow.autoTime && ctxNow.autoTimeZone
+                    if (end == null || !clockOk) note("Not available right now (sleep time).")
+                    else button("Start payment mode (${PaymentMode.LENGTH.toMinutes()} min)") {
+                        A11ySwitch.startPayment(this, end); render()
+                    }
+                }
+            }
         }
 
         heading("Call unlock contacts")

@@ -32,7 +32,13 @@ object ServiceWatch {
 
     fun check(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        val active = Store(ctx).protection.isActive(Instant.now())
+        val store = Store(ctx)
+        val active = store.protection.isActive(Instant.now())
+        if (active && !GuardService.isEnabled(ctx)) {
+            val until = store.paymentUntil
+            if (until != null && until.isAfter(Instant.now())) { nm.cancel(NOTIF_ID); return } // paying
+            if (until != null) A11ySwitch.endPayment(ctx) else A11ySwitch.enable(ctx) // self-heal
+        }
         if (!active || GuardService.isEnabled(ctx)) {
             nm.cancel(NOTIF_ID)
             return
