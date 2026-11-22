@@ -149,4 +149,22 @@ class PolicyTest {
             assertEquals(action, Verdict.BLOCK_GUARD, Policy.decide(
                 Window("com.sec.android.app.launcher", null, listOf("Force Sleep", action), isSystemApp = true), ctx(day)))
     }
+
+    // ---- camera + payment apps at night ----
+
+    @Test fun `night allows camera`() {
+        for (p in listOf("com.sec.android.app.camera", "com.google.android.GoogleCamera"))
+            assertEquals(p, Verdict.ALLOW, Policy.decide(w(p), ctx(night)))
+    }
+
+    @Test fun `night still blocks gallery`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("com.sec.android.gallery3d"), ctx(night)))
+
+    @Test fun `night allows payment apps`() {
+        for (p in listOf("com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp"))
+            assertEquals(p, Verdict.ALLOW, Policy.decide(w(p), ctx(night)))
+    }
+
+    @Test fun `night still blocks shopping`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("in.amazon.mShop.android.shopping"), ctx(night)))
 }

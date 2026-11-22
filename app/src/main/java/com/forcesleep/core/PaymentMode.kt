@@ -7,19 +7,14 @@ import java.time.ZoneId
 
 /**
  * Payment apps refuse to run while a sideloaded accessibility service is on, so the owner can
- * switch the blocker off briefly to pay. It never reaches into block hours unless already unlocked.
+ * switch the blocker off for 5 minutes to pay — day or night. While it runs, only payment apps
+ * (plus Phone/WhatsApp/home/SMS) may be opened; anything else ends it (PaymentWatchService).
  */
 object PaymentMode {
     val LENGTH: Duration = Duration.ofMinutes(5)
 
-    /** When payment mode started at [now] must end, or null if it is not allowed right now. */
-    fun endsAt(now: LocalDateTime, zone: ZoneId, unlockUntil: Instant?): Instant? {
-        val nowI = now.atZone(zone).toInstant()
-        val full = nowI + LENGTH
-        return if (Schedule.isBlockTime(now)) {
-            if (unlockUntil == null || !nowI.isBefore(unlockUntil)) null else minOf(full, unlockUntil)
-        } else {
-            minOf(full, Schedule.nextBlockStart(now).atZone(zone).toInstant())
-        }
-    }
+    /** When payment mode started at [now] ends. [unlockUntil] is kept for callers; it no longer shortens it. */
+    @Suppress("UNUSED_PARAMETER")
+    fun endsAt(now: LocalDateTime, zone: ZoneId, unlockUntil: Instant?): Instant? =
+        now.atZone(zone).toInstant() + LENGTH
 }

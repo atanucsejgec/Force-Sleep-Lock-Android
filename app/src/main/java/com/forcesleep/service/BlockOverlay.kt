@@ -99,10 +99,20 @@ class BlockOverlay(private val service: AccessibilityService, private val store:
                 val end = Schedule.blockEndsAt(LocalDateTime.now()).format(DateTimeFormatter.ofPattern("h:mm a"))
                 centered("🌙", 64f)
                 centered("Sleep time", 34f, bold = true, topDp = 8)
-                centered("Put the phone down and rest.", 16f, Ui.MUTED, topDp = 4)
+                centered("Phone, WhatsApp, Camera and payments still work.", 15f, Ui.MUTED, topDp = 4)
                 chip("Unlocks at $end", Ui.ACCENT)
                 spacer(28)
                 root.addView(Ui.primaryButton(ctx, "Open Phone") { launch(Intent(Intent.ACTION_DIAL)) })
+                root.addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(Ui.secondaryButton(ctx, "📷 Camera") {
+                        launch(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+                    }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    addView(View(ctx), LinearLayout.LayoutParams(Ui.dp(ctx, 10), 1))
+                    addView(Ui.secondaryButton(ctx, "💳 Pay") {
+                        hide(); launch(Intent(service, com.forcesleep.ui.PaymentActivity::class.java))
+                    }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                })
                 root.addView(Ui.secondaryButton(ctx, "Go home") { goHome() })
 
                 val now = Instant.now()

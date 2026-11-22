@@ -17,7 +17,7 @@ class PaymentActivity : Screen() {
 
     override fun build() {
         val nowI = Instant.now()
-        backHeader("Payment mode", "Payment apps won't open while Force Sleep is on. Pause it briefly to pay.")
+        backHeader("Payment mode", "Payment apps won't open while Force Sleep is on. Pause it briefly to pay — day or night.")
         if (store.protection.effective(nowI) == Protection.Off) {
             card("Not needed", "💳").addView(Ui.text(this, "Protection is off, so payment apps already work."))
             return

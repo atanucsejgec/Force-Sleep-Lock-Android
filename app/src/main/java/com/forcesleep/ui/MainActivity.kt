@@ -48,7 +48,7 @@ class MainActivity : Screen() {
         // ---- header ----
         add(Ui.text(this, "🌙", 40f).apply { setPadding(0, Ui.dp(this@MainActivity, 8), 0, 0) })
         add(Ui.text(this, "Force Sleep", 30f, Ui.TEXT, bold = true))
-        add(Ui.text(this, "Every night 11:30 PM – 4:00 AM, only Phone and WhatsApp work.", 15f))
+        add(Ui.text(this, "Every night 11:30 PM – 4:00 AM, only Phone, WhatsApp, Camera and payments work.", 15f))
         val (statusText, statusColor) = when {
             protection == Protection.Off -> "Protection off" to Ui.MUTED
             protection is Protection.DisablePending -> {
@@ -116,7 +116,7 @@ class MainActivity : Screen() {
             val paying = A11ySwitch.inPayment(this)
             navCard("Payment mode", "💳",
                 if (paying) "Paused for payment apps right now — tap to end early."
-                else "Pause for ${com.forcesleep.core.PaymentMode.LENGTH.toMinutes()} min so PhonePe, Paytm and your bank apps work.",
+                else "Pause for ${com.forcesleep.core.PaymentMode.LENGTH.toMinutes()} min so PhonePe, Paytm and bank apps work — day or night.",
                 if (paying) Ui.chip(this, "On", Ui.ACCENT) else null,
             ) { open(Intent(this, PaymentActivity::class.java)) }
         }

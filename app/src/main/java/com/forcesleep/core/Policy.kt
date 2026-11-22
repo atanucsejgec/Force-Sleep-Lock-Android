@@ -46,6 +46,9 @@ object Policy {
         "com.forcesleep",
         "com.sec.android.app.launcher",
         "com.android.systemui",
+        // Camera (gallery stays blocked)
+        "com.sec.android.app.camera",
+        "com.google.android.GoogleCamera",
     )
 
     /** Packages whose screens can switch off or remove Force Sleep. */
@@ -75,7 +78,7 @@ object Policy {
             return if (allowed || pass) Verdict.ALLOW else Verdict.BLOCK_CLOCK
         }
         if (c.forceNight || Schedule.isBlockTime(c.now)) {
-            return if (allowed) Verdict.ALLOW else Verdict.BLOCK_NIGHT
+            return if (allowed || w.pkg in PaymentApps.APPS) Verdict.ALLOW else Verdict.BLOCK_NIGHT
         }
         return Verdict.ALLOW
     }
