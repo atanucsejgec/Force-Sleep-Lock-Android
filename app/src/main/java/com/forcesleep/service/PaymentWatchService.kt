@@ -63,12 +63,11 @@ class PaymentWatchService : Service() {
         val events = usm.queryEvents(lastCheck - 500, now)
         lastCheck = now
         val e = UsageEvents.Event()
-        val apps = store.paymentApps
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             val fg = e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND ||
                 (Build.VERSION.SDK_INT >= 29 && e.eventType == UsageEvents.Event.ACTIVITY_RESUMED)
-            if (fg && !PaymentApps.allows(e.packageName, apps, Instant.now())) {
+            if (fg && !PaymentApps.allows(e.packageName)) {
                 Log.d(GuardService.TAG, "payment mode ended: ${e.packageName} opened")
                 A11ySwitch.endPayment(this)
                 finish()

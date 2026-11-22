@@ -1,26 +1,33 @@
 package com.forcesleep.core
 
-import java.time.Duration
-import java.time.Instant
-
-/** An app allowed during payment mode. User-added ones count 24 h after adding. */
-data class PaymentApp(val pkg: String, val addedAt: Instant) {
-    fun isActiveAt(t: Instant): Boolean = !t.isBefore(addedAt + ACTIVATION_DELAY)
-
-    companion object {
-        val ACTIVATION_DELAY: Duration = Duration.ofHours(24)
-    }
-}
-
-/** What may be in front while payment mode has the blocker switched off. Anything else ends it. */
+/**
+ * What may be in front while payment mode has the blocker switched off. Anything else ends it.
+ * The list is fixed in code (popular Indian UPI + bank apps); the phone shows only installed ones.
+ */
 object PaymentApps {
-    /** Seeded once, active immediately. */
-    val DEFAULTS = listOf(
-        "net.one97.paytm",
-        "in.org.npci.upiapp",
-        "in.jfs.jiofinance",
-        "com.google.android.apps.nbu.paisa.user",
-        "com.phonepe.app",
+    /** Package → display name. Shopping/super-apps (Amazon, MyJio) are left out on purpose. */
+    val APPS: Map<String, String> = linkedMapOf(
+        // UPI apps, by market share
+        "com.phonepe.app" to "PhonePe",
+        "com.google.android.apps.nbu.paisa.user" to "Google Pay",
+        "net.one97.paytm" to "Paytm",
+        "com.naviapp" to "Navi",
+        "money.super.payments" to "super.money",
+        "in.org.npci.upiapp" to "BHIM",
+        "com.dreamplug.androidapp" to "CRED",
+        "com.mobikwik_new" to "MobiKwik",
+        "com.freecharge.android" to "Freecharge",
+        "in.jfs.jiofinance" to "Jio Finance",
+        // Bank apps
+        "com.sbi.lotusintouch" to "YONO SBI",
+        "com.sbi.upi" to "BHIM SBI Pay",
+        "com.csam.icici.bank.imobile" to "ICICI iMobile",
+        "com.snapwork.hdfc" to "HDFC Bank",
+        "com.axis.mobile" to "Axis Mobile",
+        "com.msf.kbank.mobile" to "Kotak",
+        "com.canarabank.mobility" to "Canara ai1",
+        "com.canarabhim.upiapp.mobility" to "Canara BHIM",
+        "com.bankofbaroda.mconnect" to "bob World",
     )
 
     /** Needed around a payment: calls, home screen, OTP SMS, Android's own pop-ups. */
@@ -32,6 +39,5 @@ object PaymentApps {
         "com.google.android.apps.messaging",
     )
 
-    fun allows(pkg: String, apps: List<PaymentApp>, now: Instant): Boolean =
-        pkg in SUPPORT || apps.any { it.pkg == pkg && it.isActiveAt(now) }
+    fun allows(pkg: String): Boolean = pkg in SUPPORT || pkg in APPS
 }

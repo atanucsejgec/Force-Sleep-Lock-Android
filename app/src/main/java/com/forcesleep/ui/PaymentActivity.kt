@@ -1,6 +1,7 @@
 package com.forcesleep.ui
 
 import android.content.pm.PackageManager
+import com.forcesleep.core.PaymentApps
 import com.forcesleep.core.PaymentMode
 import com.forcesleep.core.Protection
 import com.forcesleep.core.effective
@@ -47,20 +48,21 @@ class PaymentActivity : Screen() {
             }
         }
 
-        val apps = store.paymentApps.filter { isInstalled(it.pkg) }
+        val installed = PaymentApps.APPS.filterKeys { isInstalled(it) }
         val a = card("Allowed apps", "✅")
-        a.addView(Ui.text(this, "This list is fixed — apps can be removed but not added.", 14f))
-        if (apps.isEmpty()) a.addView(Ui.text(this, "None installed.", 15f, Ui.TEXT))
-        apps.forEachIndexed { i, app ->
+        a.addView(Ui.text(this, "Payment and bank apps found on your phone. The list is built in and can't be changed.", 14f))
+        if (installed.isEmpty()) a.addView(Ui.text(this, "No supported payment apps installed.", 15f, Ui.TEXT)
+            .apply { setPadding(0, Ui.dp(this@PaymentActivity, 10), 0, 0) })
+        installed.entries.forEachIndexed { i, (pkg, name) ->
             if (i > 0) a.addView(Ui.divider(this))
-            a.addView(Ui.row(this, appLabel(app.pkg), null, "Remove") { store.removePaymentApp(app.pkg); render() })
+            a.addView(Ui.row(this, appLabel(pkg, name), null, null, null))
         }
     }
 
     private fun isInstalled(pkg: String) = try { packageManager.getApplicationInfo(pkg, 0); true }
         catch (_: PackageManager.NameNotFoundException) { false }
 
-    private fun appLabel(pkg: String): String = try {
+    private fun appLabel(pkg: String, fallback: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    } catch (_: PackageManager.NameNotFoundException) { pkg }
+    } catch (_: PackageManager.NameNotFoundException) { fallback }
 }

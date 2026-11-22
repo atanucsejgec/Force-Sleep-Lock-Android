@@ -116,7 +116,7 @@ class MainActivity : Screen() {
             val paying = A11ySwitch.inPayment(this)
             navCard("Payment mode", "💳",
                 if (paying) "Paused for payment apps right now — tap to end early."
-                else "Pause for ${com.forcesleep.core.PaymentMode.LENGTH.toMinutes()} min so Paytm, BHIM and other payment apps work.",
+                else "Pause for ${com.forcesleep.core.PaymentMode.LENGTH.toMinutes()} min so PhonePe, Paytm and your bank apps work.",
                 if (paying) Ui.chip(this, "On", Ui.ACCENT) else null,
             ) { open(Intent(this, PaymentActivity::class.java)) }
         }
