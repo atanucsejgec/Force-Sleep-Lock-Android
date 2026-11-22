@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,13 +12,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
-import android.view.View
+import android.text.Editable
 import android.text.InputType
-import android.widget.Button
+import android.text.TextWatcher
+import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import com.forcesleep.admin.AdminReceiver
 import com.forcesleep.core.CallUnlock
 import com.forcesleep.core.DISABLE_DELAY
@@ -50,200 +50,262 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
-        list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 64, 48, 64)
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val pad = Ui.dp(this, 18)
+        list.setPadding(pad, 0, pad, pad)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Ui.BG)
+            isFillViewport = true
+            clipToPadding = true
+            addView(list)
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(10, 12, 20)); addView(list) })
+        Ui.applySystemBarPadding(scroll, 0)
+        setContentView(scroll)
+        window.statusBarColor = Ui.BG
+        window.navigationBarColor = Ui.BG
         ServiceWatch.schedule(this)
     }
 
     override fun onResume() { super.onResume(); handler.post(ticker) }
     override fun onPause() { super.onPause(); handler.removeCallbacks(ticker) }
 
+    /** Keeps a half-typed phone number across the 30-second refresh. */
+    private var numberDraft = ""
+
     // ---------- rendering ----------
 
     private fun render() {
         list.removeAllViews()
-        title("Force Sleep")
-        note("Every night 11:30 PM – 4:00 AM only Phone and WhatsApp work.")
 
         val a11y = GuardService.isEnabled(this)
         val admin = Device.isAdminActive(this)
         val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        val notif = (Build.VERSION.SDK_INT < 33 ||
+        val perms = (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
             checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
         val protection = store.protection.effective(Instant.now())
+        val nowI = Instant.now()
+        val now = LocalDateTime.now()
 
+        // ---- header ----
+        add(Ui.text(this, "🌙", 40f))
+        add(Ui.text(this, "Force Sleep", 30f, Ui.TEXT, bold = true))
+        add(Ui.text(this, "Every night 11:30 PM – 4:00 AM, only Phone and WhatsApp work.", 15f))
+        val (statusText, statusColor) = when {
+            protection == Protection.Off -> "Protection off" to Ui.MUTED
+            protection is Protection.DisablePending -> {
+                val left = Duration.between(nowI, protection.requestedAt + DISABLE_DELAY)
+                "Turning off in %d h %02d min".format(left.toHours(), left.toMinutes() % 60) to Ui.WARN
+            }
+            a11y -> "Protected" to Ui.GOOD
+            A11ySwitch.inPayment(this) -> "Payment mode — paused" to Ui.ACCENT
+            else -> "Not running — finish setup" to Ui.DANGER
+        }
+        add(Ui.chip(this, "●  $statusText", statusColor).apply {
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = Ui.dp(this@MainActivity, 12) }
+        })
+        store.unlockUntil?.takeIf { it.isAfter(nowI) }?.let {
+            add(Ui.text(this, "🔓 Unlocked for ${Duration.between(nowI, it).toMinutes() + 1} more min", 14f, Ui.WARN)
+                .apply { setPadding(0, Ui.dp(this@MainActivity, 8), 0, 0) })
+        }
+
+        // ---- stats ----
+        val activeContacts = store.trustedNumbers.count { it.isActiveAt(nowI) }
+        add(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = Ui.dp(this@MainActivity, 18) }
+            val left = UnlockQuota.unlocksLeft(store.unlockLog, now)
+            addView(Ui.stat(this@MainActivity, "$left / ${UnlockQuota.MAX_PER_WEEK}", "Emergency unlocks left this week",
+                if (left > 0) Ui.TEXT else Ui.DANGER), LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 12), 1))
+            addView(Ui.stat(this@MainActivity, "$activeContacts", "Call-unlock contacts active"),
+                LinearLayout.LayoutParams(0, WRAP, 1f))
+        })
+
+        // ---- setup ----
         if (protection != Protection.Off) {
-            if (a11y && admin && battery && notif && !store.setupDone) store.setupDone = true
+            if (a11y && admin && battery && perms && !store.setupDone) store.setupDone = true
             if (!store.setupDone || !a11y || !admin) {
-                heading("Setup")
-                step("1. Allow restricted settings", null,
-                    "Opens App info. Tap ⋮ (top right) → \"Allow restricted settings\". Needed once before step 2.") {
+                val c = card("Finish setup", "🛠")
+                step(c, "Allow restricted settings", null, "App info → ⋮ → Allow restricted settings") {
                     open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
-                step("2. Turn on Force Sleep in Accessibility", a11y,
-                    "Installed apps → Force Sleep → On.") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                step("3. Activate device admin", admin, "Stops Force Sleep being uninstalled.") {
+                step(c, "Turn on in Accessibility", a11y, "Installed apps → Force Sleep → On") {
+                    open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                step(c, "Activate device admin", admin, "Stops it being uninstalled") {
                     open(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                         .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, AdminReceiver.component(this))
                         .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Force Sleep being uninstalled on impulse."))
                 }
-                step("4. Allow running in background", battery, "So Samsung doesn't stop Force Sleep.") {
+                step(c, "Allow running in background", battery, "So Samsung doesn't stop it") {
                     open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
                 }
-                step("5. Allow notifications, phone and call logs", notif,
-                    "Warns you if protection stops, lifts the block screen when a call rings, and powers the call unlock.") {
-                    val perms = mutableListOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)
-                    if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
-                    requestPermissions(perms.toTypedArray(), 1)
+                step(c, "Allow notifications, phone & call logs", perms, "For call unlock and warnings") {
+                    val p = mutableListOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)
+                    if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
+                    requestPermissions(p.toTypedArray(), 1)
                 }
-                step("6. Samsung: never sleeping apps", null,
-                    "Settings → Battery → Background usage limits → Never sleeping apps → add Force Sleep.") {
+                step(c, "Samsung: never sleeping apps", null, "Battery → Background usage limits") {
                     open(Intent(Settings.ACTION_SETTINGS))
                 }
             }
         }
 
-        heading("Status")
-        when (protection) {
-            Protection.On -> note(when {
-                a11y -> "✅ Protected"
-                A11ySwitch.inPayment(this) -> "💳 Payment mode — protection paused"
-                else -> "⚠️ Accessibility is off — protection is NOT running"
-            })
-            is Protection.DisablePending -> {
-                val left = Duration.between(Instant.now(), protection.requestedAt + DISABLE_DELAY)
-                note("⏳ Turning off in %d h %02d min. Night block still works until then.".format(left.toHours(), left.toMinutes() % 60))
-            }
-            Protection.Off -> note("Protection is off.")
-        }
-        val now = LocalDateTime.now()
-        note("Emergency unlocks left this week: ${UnlockQuota.unlocksLeft(store.unlockLog, now)} of ${UnlockQuota.MAX_PER_WEEK}")
-        store.unlockUntil?.takeIf { it.isAfter(Instant.now()) }?.let {
-            note("🔓 Unlocked for ${Duration.between(Instant.now(), it).toMinutes() + 1} more min")
-        }
-
-        heading("Payment mode")
+        // ---- payment mode ----
         if (protection != Protection.Off) {
-            val payUntil = store.paymentUntil?.takeIf { it.isAfter(Instant.now()) }
+            val c = card("Payment mode", "💳")
+            val payUntil = store.paymentUntil?.takeIf { it.isAfter(nowI) }
             when {
                 !A11ySwitch.canWrite(this) || !A11ySwitch.hasUsageAccess(this) ->
-                    note("Needs a one-time setup from a computer (adb).")
+                    c.addView(Ui.text(this, "Needs a one-time setup from a computer."))
                 payUntil != null -> {
-                    note("Protection is paused so payment apps work. It comes back in " +
-                        "${Duration.between(Instant.now(), payUntil).seconds / 60 + 1} min.")
-                    button("End payment mode now") { A11ySwitch.endPayment(this); render() }
+                    c.addView(Ui.text(this, "Protection is paused for payment apps. It comes back in " +
+                        "${Duration.between(nowI, payUntil).seconds / 60 + 1} min, or as soon as you open another app."))
+                    c.addView(Ui.secondaryButton(this, "End payment mode now") { A11ySwitch.endPayment(this); render() })
                 }
                 else -> {
-                    note("Payment apps refuse to open while Force Sleep is on. This pauses protection for " +
-                        "${PaymentMode.LENGTH.toMinutes()} min so you can pay — only payment apps, Phone and WhatsApp. " +
-                        "Opening anything else turns protection back on at once. At night it only works while unlocked.")
-                    val end = PaymentMode.endsAt(LocalDateTime.now(), ZoneId.systemDefault(), store.unlockUntil)
+                    c.addView(Ui.text(this, "Payment apps won't open while Force Sleep is on. This pauses it for " +
+                        "${PaymentMode.LENGTH.toMinutes()} min — opening any non-payment app ends it at once."))
+                    val end = PaymentMode.endsAt(now, ZoneId.systemDefault(), store.unlockUntil)
                     val ctxNow = Device.policyContext(this, store)
-                    val clockOk = ctxNow.autoTime && ctxNow.autoTimeZone
-                    if (end == null || !clockOk) note("Not available right now (sleep time).")
-                    else button("Start payment mode (${PaymentMode.LENGTH.toMinutes()} min)") {
+                    if (end == null || !ctxNow.autoTime || !ctxNow.autoTimeZone)
+                        c.addView(Ui.text(this, "Not available during sleep time unless you're unlocked.", 14f, Ui.WARN)
+                            .apply { setPadding(0, Ui.dp(this@MainActivity, 10), 0, 0) })
+                    else c.addView(Ui.primaryButton(this, "Start payment mode · ${PaymentMode.LENGTH.toMinutes()} min") {
                         A11ySwitch.startPayment(this, end); render()
-                    }
+                    })
+                }
+            }
+            val installed = store.paymentApps.filter { isInstalled(it.pkg) }
+            if (installed.isNotEmpty()) {
+                c.addView(Ui.text(this, "ALLOWED APPS", 12f, Ui.MUTED, bold = true)
+                    .apply { setPadding(0, Ui.dp(this@MainActivity, 18), 0, Ui.dp(this@MainActivity, 2)) })
+                installed.forEachIndexed { i, app ->
+                    if (i > 0) c.addView(Ui.divider(this))
+                    c.addView(Ui.row(this, appLabel(app.pkg), null, "Remove") { store.removePaymentApp(app.pkg); render() })
                 }
             }
         }
 
-        heading("Payment apps")
-        note("Apps allowed during payment mode. This list is fixed — apps can only be removed, not added.")
-        val payApps = store.paymentApps
-        for (app in payApps) {
-            val label = appLabel(app.pkg)
-            val status = if (app.isActiveAt(nowPay())) "active" else {
-                val left = Duration.between(nowPay(), app.addedAt + com.forcesleep.core.PaymentApp.ACTIVATION_DELAY)
-                "active in %d h %02d min".format(left.toHours(), left.toMinutes() % 60)
-            }
-            note("• $label — $status")
-            button("Remove $label") { store.removePaymentApp(app.pkg); render() }
-        }
-
-        heading("Call unlock contacts")
-        note("At night, if one of these picks up your call — or after ${CallUnlock.MISSED_NEEDED} unanswered calls " +
-            "(ringing ${CallUnlock.MIN_RING.seconds}+ s) — the phone unlocks for ${CallUnlock.LENGTH.toMinutes()} min. " +
-            "New numbers start working 24 hours after you add them.")
-        val nowI = Instant.now()
-        val trusted = store.trustedNumbers
-        if (trusted.isEmpty()) note("No contacts yet.")
-        for (t in trusted) {
-            val status = if (t.isActiveAt(nowI)) "active" else {
-                val left = Duration.between(nowI, t.addedAt + TrustedNumber.ACTIVATION_DELAY)
-                "active in %d h %02d min".format(left.toHours(), left.toMinutes() % 60)
-            }
-            note("• ${t.digits} — $status")
-            button("Remove ${t.digits}") { store.removeTrusted(t.digits); render() }
-        }
-        val input = EditText(this).apply {
-            hint = "Phone number"; inputType = InputType.TYPE_CLASS_PHONE
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-        }
-        add(input)
-        button("Add contact (active in 24 h)") {
-            val d = TrustedNumber.normalize(input.text.toString())
-            if (d != null) store.addTrusted(d, Instant.now())
-            render()
-        }
-
-        heading("Unlock history")
-        val fmt = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a")
-        val log = (store.unlockLog.map { it to "Emergency unlock" } + store.callUnlockLog.map { it to "Call unlock" })
-            .sortedByDescending { it.first }
-        if (log.isEmpty()) note("No unlocks yet.") else log.take(20).forEach { (t, kind) -> note("• ${t.format(fmt)} — $kind") }
-
-        heading("Turn off")
-        when (protection) {
-            Protection.On -> {
-                note("Turning off takes 24 hours, so it can't be done on impulse.")
-                button("Disable protection (24 h)") { store.protection = Protection.DisablePending(Instant.now()); render() }
-            }
-            is Protection.DisablePending -> button("Cancel — keep protection on") { store.protection = Protection.On; render() }
-            Protection.Off -> {
-                button("Turn protection back on") {
-                    store.protection = Protection.On
-                    if (!Device.isAdminActive(this)) store.setupDone = false
-                    render()
+        // ---- call unlock contacts ----
+        run {
+            val c = card("Call unlock", "📞")
+            c.addView(Ui.text(this, "At night, if a contact picks up — or after ${CallUnlock.MISSED_NEEDED} unanswered calls " +
+                "ringing ${CallUnlock.MIN_RING.seconds}+ s — the phone unlocks for ${CallUnlock.LENGTH.toMinutes()} min. " +
+                "New contacts start working 24 hours after you add them."))
+            val trusted = store.trustedNumbers
+            if (trusted.isEmpty()) c.addView(Ui.text(this, "No contacts yet.", 15f, Ui.TEXT)
+                .apply { setPadding(0, Ui.dp(this@MainActivity, 12), 0, 0) })
+            trusted.forEachIndexed { i, t ->
+                if (i == 0) c.addView(View(this), LinearLayout.LayoutParams(1, Ui.dp(this, 8)))
+                if (i > 0) c.addView(Ui.divider(this))
+                val chip = if (t.isActiveAt(nowI)) Ui.chip(this, "Active", Ui.GOOD) else {
+                    val left = Duration.between(nowI, t.addedAt + TrustedNumber.ACTIVATION_DELAY)
+                    Ui.chip(this, "in %d h %02d m".format(left.toHours(), left.toMinutes() % 60), Ui.WARN)
                 }
-                button("Uninstall Force Sleep") {
-                    getSystemService(DevicePolicyManager::class.java).removeActiveAdmin(AdminReceiver.component(this))
-                    store.setupDone = false
-                    open(Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")))
+                c.addView(Ui.row(this, formatNumber(t.digits), chip, "Remove") { store.removeTrusted(t.digits); render() })
+            }
+            val input = EditText(this).apply {
+                hint = "Add a phone number"
+                inputType = InputType.TYPE_CLASS_PHONE
+                setText(numberDraft)
+                setSelection(numberDraft.length)
+                setTextColor(Ui.TEXT)
+                setHintTextColor(Ui.MUTED)
+                textSize = 16f
+                background = Ui.rounded(this@MainActivity, Ui.BG, 14, Ui.CARD_BORDER)
+                val p = Ui.dp(this@MainActivity, 14)
+                setPadding(p, p, p, p)
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(e: Editable?) { numberDraft = e?.toString() ?: "" }
+                })
+            }
+            c.addView(input, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = Ui.dp(this@MainActivity, 14) })
+            c.addView(Ui.secondaryButton(this, "Add contact · active in 24 h") {
+                val d = TrustedNumber.normalize(numberDraft)
+                if (d != null) { store.addTrusted(d, Instant.now()); numberDraft = "" }
+                render()
+            })
+        }
+
+        // ---- history ----
+        run {
+            val c = card("Unlock history", "🕑")
+            val fmt = DateTimeFormatter.ofPattern("EEE d MMM · h:mm a")
+            val log = (store.unlockLog.map { it to "Emergency" } + store.callUnlockLog.map { it to "Call" })
+                .sortedByDescending { it.first }
+            if (log.isEmpty()) c.addView(Ui.text(this, "No unlocks yet. 🎉", 15f, Ui.TEXT))
+            log.take(20).forEachIndexed { i, (t, kind) ->
+                if (i > 0) c.addView(Ui.divider(this))
+                c.addView(Ui.row(this, t.format(fmt), Ui.chip(this, kind, if (kind == "Call") Ui.ACCENT else Ui.WARN), null, null))
+            }
+        }
+
+        // ---- turn off ----
+        run {
+            val c = card("Turn off", "🔒")
+            when (protection) {
+                Protection.On -> {
+                    c.addView(Ui.text(this, "Turning off takes 24 hours, so it can't be done on impulse."))
+                    c.addView(Ui.dangerButton(this, "Disable protection (24 h)") {
+                        store.protection = Protection.DisablePending(Instant.now()); render()
+                    })
+                }
+                is Protection.DisablePending -> {
+                    c.addView(Ui.text(this, "Night block keeps working until the 24 hours are up."))
+                    c.addView(Ui.primaryButton(this, "Cancel — keep protection on") { store.protection = Protection.On; render() })
+                }
+                Protection.Off -> {
+                    c.addView(Ui.primaryButton(this, "Turn protection back on") {
+                        store.protection = Protection.On
+                        if (!Device.isAdminActive(this)) store.setupDone = false
+                        render()
+                    })
+                    c.addView(Ui.dangerButton(this, "Uninstall Force Sleep") {
+                        getSystemService(DevicePolicyManager::class.java).removeActiveAdmin(AdminReceiver.component(this))
+                        store.setupDone = false
+                        open(Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")))
+                    })
                 }
             }
         }
         GuardService.instance?.refresh()
     }
 
-    private fun nowPay(): Instant = Instant.now()
     private fun appLabel(pkg: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (_: PackageManager.NameNotFoundException) { pkg }
 
+    private fun isInstalled(pkg: String) = try { packageManager.getApplicationInfo(pkg, 0); true }
+        catch (_: PackageManager.NameNotFoundException) { false }
+
+    private fun formatNumber(d: String) = if (d.length == 10) "${d.substring(0, 5)} ${d.substring(5)}" else d
+
     // ---------- tiny view helpers ----------
 
-    private fun title(s: String) = add(TextView(this).apply { text = s; textSize = 30f; setTextColor(Color.WHITE) })
-    private fun heading(s: String) = add(TextView(this).apply {
-        text = s; textSize = 20f; setTextColor(Color.WHITE); setPadding(0, 48, 0, 8)
-    })
-    private fun note(s: String) = add(TextView(this).apply { text = s; textSize = 15f; setTextColor(Color.LTGRAY); setPadding(0, 6, 0, 6) })
-    private fun button(label: String, onClick: () -> Unit) = add(Button(this).apply {
-        text = label; isAllCaps = false; setOnClickListener { onClick() }
-    })
+    private fun card(title: String, icon: String): LinearLayout =
+        Ui.card(this).also { it.addView(Ui.cardTitle(this, title, icon)); list.addView(it) }
 
-    private fun step(label: String, done: Boolean?, hint: String, onClick: () -> Unit) {
-        val mark = when (done) { true -> "✅ "; false -> "⬜ "; null -> "• " }
-        button(mark + label) { onClick() }
-        note(hint)
+    private fun step(c: LinearLayout, label: String, done: Boolean?, hint: String, onClick: () -> Unit) {
+        val chip = when (done) {
+            true -> Ui.chip(this, "Done", Ui.GOOD)
+            false -> Ui.chip(this, "To do", Ui.WARN)
+            null -> Ui.chip(this, "Check", Ui.MUTED)
+        }
+        c.addView(Ui.row(this, label, chip, "Open") { onClick() })
+        c.addView(Ui.text(this, hint, 13f).apply { setPadding(0, 0, 0, Ui.dp(this@MainActivity, 6)) })
     }
 
     private fun add(v: View) = list.addView(v)
     private fun open(i: Intent) { runCatching { startActivity(i) } }
 
+    private companion object {
+        const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+    }
 }
