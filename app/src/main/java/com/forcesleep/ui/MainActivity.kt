@@ -154,7 +154,7 @@ class MainActivity : Activity() {
         }
 
         heading("Payment apps")
-        note("Apps allowed during payment mode. New ones start working 24 hours after you add them.")
+        note("Apps allowed during payment mode. This list is fixed — apps can only be removed, not added.")
         val payApps = store.paymentApps
         for (app in payApps) {
             val label = appLabel(app.pkg)
@@ -164,17 +164,6 @@ class MainActivity : Activity() {
             }
             note("• $label — $status")
             button("Remove $label") { store.removePaymentApp(app.pkg); render() }
-        }
-        if (!showAppPicker) button("Add payment app…") { showAppPicker = true; render() }
-        else {
-            note("Tap an app to add it (active in 24 h):")
-            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            packageManager.queryIntentActivities(launcher, 0)
-                .map { it.activityInfo.packageName }.distinct()
-                .filter { p -> p != packageName && payApps.none { it.pkg == p } }
-                .sortedBy { appLabel(it).lowercase() }
-                .forEach { p -> button(appLabel(p)) { store.addPaymentApp(p, Instant.now()); showAppPicker = false; render() } }
-            button("Cancel") { showAppPicker = false; render() }
         }
 
         heading("Call unlock contacts")
@@ -232,7 +221,6 @@ class MainActivity : Activity() {
         GuardService.instance?.refresh()
     }
 
-    private var showAppPicker = false
     private fun nowPay(): Instant = Instant.now()
     private fun appLabel(pkg: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()

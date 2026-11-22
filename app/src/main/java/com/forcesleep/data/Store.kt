@@ -119,11 +119,6 @@ class Store(ctx: Context) {
             }
         }
 
-    fun addPaymentApp(pkg: String, at: Instant) {
-        val list = paymentApps
-        if (list.none { it.pkg == pkg }) savePaymentApps(list + PaymentApp(pkg, at))
-    }
-
     fun removePaymentApp(pkg: String) = savePaymentApps(paymentApps.filter { it.pkg != pkg })
 
     private fun savePaymentApps(list: List<PaymentApp>) {
