@@ -6,3 +6,17 @@ local.properties
 *.iml
 .superpowers/
 *.jks
+.kotlin/
+*.keystore
+*.pem
+*.p12
+.env
+.env.*
+*keystore.properties
+google-services.json
+*.apk
+*.log
+
+# Force Sleep Lite private night PIN rule: never publish
+pinPrivate/
+testPinPrivate/

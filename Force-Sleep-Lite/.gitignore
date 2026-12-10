@@ -1,0 +1,13 @@
+.gradle/
+build/
+/app/build/
+local.properties
+.idea/
+*.iml
+.superpowers/
+*.jks
+.superpowers/
+
+# The private night PIN rule: never publish
+pinPrivate/
+testPinPrivate/

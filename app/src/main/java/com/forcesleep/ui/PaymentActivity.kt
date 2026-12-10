@@ -40,7 +40,7 @@ class PaymentActivity : Screen() {
                 val end = PaymentMode.endsAt(LocalDateTime.now(), ZoneId.systemDefault(), store.unlockUntil)
                 val ctxNow = Device.policyContext(this, store)
                 if (end == null || !ctxNow.autoTime || !ctxNow.autoTimeZone)
-                    c.addView(Ui.text(this, "Not available during sleep time unless you're unlocked.", 14f, Ui.WARN)
+                    c.addView(Ui.text(this, "Turn on automatic date & time and time zone first.", 14f, Ui.WARN)
                         .apply { setPadding(0, Ui.dp(this@PaymentActivity, 10), 0, 0) })
                 else c.addView(Ui.primaryButton(this, "Start payment mode · ${PaymentMode.LENGTH.toMinutes()} min") {
                     A11ySwitch.startPayment(this, end); render()

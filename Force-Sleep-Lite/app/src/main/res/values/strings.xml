@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Force Sleep Lite</string>
+    <string name="a11y_description">Force Sleep Lite uses this to see which app is open, so it can block everything except Phone, WhatsApp, Camera and Alarm from 11:00 PM to 4:00 AM, and to stop itself being switched off.</string>
+</resources>
