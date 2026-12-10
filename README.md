@@ -1,0 +1,329 @@
+<p align="center"><img src="docs/img/hero.svg" alt="Force Sleep on an Android phone: at 23:45 opening YouTube fires an accessibility window event; GuardService runs Policy.decideAll, it is block time (23:30 to 04:00) and YouTube is not allowed, so BlockOverlay covers the screen with Sleep time. A third unanswered call to a trusted contact sets unlockUntil 30 minutes ahead and the overlay goes. Opening the device admin page that names Force Sleep is blocked with Force Sleep is protected." width="100%"></p>
+
+<div align="center">
+
+[![Latest release](https://img.shields.io/github/v/release/atanucsejgec/Force-Sleep-Lock-Android?style=for-the-badge&label=Force%20Sleep&color=818CF8)](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest)
+![Android](https://img.shields.io/badge/Android-8%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
+![Internet permission: none](https://img.shields.io/badge/Internet%20permission-none-00C87A?style=for-the-badge)
+[![License](https://img.shields.io/badge/License-MIT-00C87A?style=for-the-badge)](LICENSE)
+
+**A bedtime the phone keeps: a night lock for Android that is hard to switch off on impulse**
+
+<a href="https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk"><img src="docs/img/download.svg" alt="Download the Android APK" width="222"></a>
+
+[⬇️ Download APK](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk) • [📦 All releases](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases) • [🐛 Report Bug](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new) • [💡 Request Feature](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new)
+
+</div>
+
+---
+
+Every night from **11:30 PM to 4:00 AM** only Phone, WhatsApp, Camera and payment apps work. YouTube, Instagram, Chrome
+and everything else are covered by a *Sleep time* screen.
+
+Digital Wellbeing didn't help because it is too easy to switch off. Force Sleep is built so the block is **hard to break
+for entertainment**, while a real need (a call, a payment, an emergency) still gets through, at a cost.
+
+---
+
+## 📱 Screenshots
+
+<div align="center">
+  <table style="width:100%">
+    <tr>
+      <td width="33%" align="center"><img src="docs/img/sleep-time.png" width="250" alt="The Sleep time screen over a blocked app"/></td>
+      <td width="33%" align="center"><img src="docs/img/setup.png" width="250" alt="The main screen with the setup list"/></td>
+      <td width="33%" align="center"><img src="docs/img/modes.png" width="250" alt="Payment mode, call unlock, lend mode, unlock history and turn off"/></td>
+    </tr>
+    <tr>
+      <td align="center"><b>Sleep time</b></td>
+      <td align="center"><b>Setup</b></td>
+      <td align="center"><b>Modes and turn off</b></td>
+    </tr>
+  </table>
+</div>
+
+---
+
+## ✨ Features
+
+### 🌙 The night block
+
+<p align="center"><img src="docs/img/night.svg" alt="One night with Force Sleep, 23:30 to 04:00. All night Phone, WhatsApp, Camera and payment apps work; everything else is covered by the Sleep time screen. The only ways through: a 5-minute payment mode, a 30-minute call unlock after 1 answered or 3 unanswered calls to a trusted number, and an emergency unlock (2 a week) that gives 10 minutes after a 10-minute countdown." width="100%"></p>
+
+| Way through | Rule | You get |
+|---|---|---|
+| **Always allowed** | Phone, WhatsApp, Camera (Samsung and Google Camera), the built-in payment apps, and anything while a call is ringing | all night |
+| **Call unlock** | 1 answered call, or 3 unanswered calls that each rang 15 s or more, to a trusted number. Normal phone calls only, not WhatsApp. New contacts start working 24 hours after you add them | 30 min |
+| **Emergency unlock** | 2 per week (resets Monday 00:00). Watch a 10-minute countdown; leave the screen or let it turn off and it starts again | 10 min |
+| **Payment mode** | Day or night. Only payment apps; opening any other app ends it at once | 5 min |
+
+The schedule is fixed in code (`core/Schedule.kt`); there is no setting to change it.
+
+When a blocked app opens, a full-screen overlay covers it and takes audio focus, so a video under it pauses. It shows
+**Unlocks at 4:00 AM**, buttons for *Open Phone*, *Camera*, *Pay* and *Go home*, the call-unlock progress
+(*Unanswered calls ●●○ 2 / 3*) and *Emergency unlock · N left this week*.
+
+### 🔒 Can't be switched off on impulse
+
+- **Turning it off takes 24 hours.** *Disable protection (24 h)* starts the wait; the night block keeps working
+  until it ends, and *Cancel — keep protection on* stops it.
+- **Settings are guarded.** Any Settings, accessibility or installer screen that mentions *Force Sleep*, the device admin
+  page, and the launcher's *App info*, *Uninstall* and *Pause app* are covered by *Force Sleep is protected*.
+- **Device admin** stops it from being uninstalled.
+- **Watchdog:** every 15 minutes, and after a reboot, `ServiceWatch` turns the accessibility service back on if it was
+  switched off.
+- **Clock tricks don't work:** with automatic date & time or automatic time zone off, everything except the allowed apps is
+  blocked, any time of day.
+
+### 🤝 Lend mode
+
+<p align="center"><img src="docs/img/lend.svg" alt="Lend mode: the owner opens a WhatsApp chat and taps Lock here in the notification, so the phone is locked to that chat. When the guest goes back to the chat list the screen says This phone is lent, only WhatsApp Mom can be used. The owner taps Owner: end lend mode and confirms with the phone's PIN or fingerprint, and lend mode ends." width="100%"></p>
+
+Lending your phone? Keep them in **one app, or one WhatsApp chat**.
+
+1. Open **Lend mode** and tap **Start lend mode**.
+2. Open the app or the WhatsApp chat you want to lend.
+3. Tap the notification **🔒 Lock here**. The phone is now locked to that screen.
+4. Anything else shows *This phone is lent* with **Back to …**. The notification shade closes if the guest pulls it down.
+5. To end it, tap **Owner: end lend mode** and use your phone's PIN or fingerprint.
+
+Lend mode needs a screen lock, works with protection on or off, and ends on reboot.
+
+### 💳 Payment mode
+
+UPI and bank apps refuse to open while an accessibility service is on, so **Start payment mode · 5 min** switches the
+service off for 5 minutes, day or night. A watcher checks the foreground app every 0.7 s: opening anything other than a
+payment app, Phone, WhatsApp, Messages or the home screen turns protection back on at once.
+
+The list of payment apps is built in and can't be changed (19 apps, shown only if installed), for example PhonePe,
+Google Pay, Paytm, BHIM, CRED, YONO SBI, ICICI iMobile, HDFC Bank, Axis Mobile, Kotak and bob World.
+
+### 🪶 Force Sleep Lite
+
+[`Force-Sleep-Lite/`](Force-Sleep-Lite) is a smaller version for low-end phones: 11:00 PM to 4:00 AM, with Phone, WhatsApp,
+Camera and Alarm. A PIN, kept by someone else, unlocks it for 15 minutes or turns it off; 5 wrong tries lock the PIN for 5 minutes.
+It has no payment mode, call unlock or lend mode. There is no ready-made APK: [build it](#force-sleep-lite) with your own PIN.
+
+---
+
+## 📲 Download & Install
+
+👉 **[Download the APK](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk)**
+
+1. Download and open the file.
+2. If Android says it can't install **unknown apps**, tap **Settings**, turn on **Allow from this source**, and go back.
+3. Tap **Install**, then open **Force Sleep** and follow **Finish setup**:
+
+   1. Allow restricted settings (App info → ⋮ → Allow restricted settings)
+   2. Turn on in Accessibility (Installed apps → Force Sleep → On)
+   3. Activate device admin (stops it being uninstalled)
+   4. Allow running in background (so Samsung doesn't stop it)
+   5. Allow notifications, phone & call logs (for call unlock and warnings)
+   6. Samsung: never sleeping apps (Battery → Background usage limits)
+
+The main screen then shows **● Protected**.
+
+> ⚠️ **Before you turn it on:** switching it off takes 24 hours, by design.
+
+**Only for payment mode:** run these once from a computer with USB debugging on.
+
+```bash
+adb shell pm grant com.forcesleep android.permission.WRITE_SECURE_SETTINGS
+adb shell appops set com.forcesleep GET_USAGE_STATS allow
+```
+
+---
+
+## 🛠️ Build from Source
+
+Needs JDK 17 or newer (the one in Android Studio works) and the Android SDK with API 37. minSdk 26, targetSdk 37.
+
+```bash
+git clone https://github.com/atanucsejgec/Force-Sleep-Lock-Android.git
+cd Force-Sleep-Lock-Android
+./gradlew :app:testDebugUnitTest   # 95 unit tests
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+**Release build:** `./gradlew :app:assembleRelease` reads the signing key from `~/.force-sleep-keystore.properties`
+(`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), outside the repo.
+
+**Debug builds** can fake the time of day:
+
+```bash
+adb shell am broadcast -n com.forcesleep/.service.DebugReceiver -a com.forcesleep.DEBUG --ez night true
+# also: --ez day true · --ez short true (30 s timers) · --ez reset_unlocks true · --ez remove_admin true
+```
+
+### Force Sleep Lite
+
+```bash
+cd Force-Sleep-Lite
+./gradlew :app:assembleDebug -PforceSleepLitePin=<your PIN, 6 or more digits>
+```
+
+---
+
+## 🏗️ Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Kotlin, plain Android Views | The whole app; no AndroidX, no other libraries |
+| AccessibilityService + accessibility overlay | Sees which app is open and covers it |
+| Device admin | Stops uninstalling |
+| BiometricPrompt | Ends lend mode |
+| Call log + TelephonyCallback | Call unlock |
+| UsageStats + foreground service | Watches payment mode |
+| AlarmManager | Watchdog every 15 minutes |
+| JUnit 4 | Unit tests for the rules |
+
+---
+
+## 🗺️ App Architecture
+
+```mermaid
+flowchart TD
+    A([📱 An app opens]) --> B[GuardService<br/>AccessibilityService]
+    B --> C{Policy.decideAll}
+    C -->|ALLOW| D([App works])
+    C -->|BLOCK_*| E[BlockOverlay<br/>full-screen cover]
+    F[CallWatcher] -->|call unlock 30 min| C
+    G[Emergency unlock 10 min] --> C
+    H[Lend mode] -->|BLOCK_LEND| C
+    I[PaymentWatchService] -->|ends payment mode| B
+    J[ServiceWatch<br/>every 15 min] -->|turns it back on| B
+
+    style B fill:#818CF8,color:#000
+    style E fill:#F87171,color:#000
+    style D fill:#4ADE80,color:#000
+```
+
+| Part | Job |
+|---|---|
+| `service/GuardService` | The AccessibilityService. On every window change (and every 15 s) it judges every app on screen, split screen included |
+| `core/Policy` | `decideAll()` returns the strongest verdict: `ALLOW < BLOCK_NIGHT < BLOCK_CLOCK < BLOCK_GUARD < BLOCK_LEND` |
+| `service/BlockOverlay` | The full-screen accessibility overlay: Sleep time, Automatic time is off, Force Sleep is protected, This phone is lent |
+| `service/CallWatcher` | Counts answered and unanswered calls to trusted numbers from the call log |
+| `service/PaymentWatchService` | Ends payment mode as soon as a non-payment app opens |
+| `service/ServiceWatch` | The watchdog alarm: every 15 min and at boot |
+| `admin/AdminReceiver` | Device admin, only to block uninstalling |
+| `core/Schedule`, `UnlockQuota`, `CallUnlock`, `PaymentMode`, `Protection`, `Lend` | The rules, with JVM unit tests |
+
+---
+
+## 📁 Project Structure
+
+```text
+app/src/main/java/com/forcesleep/
+├── core/      # the rules, pure Kotlin: Schedule, Policy, UnlockQuota, CallUnlock, PaymentMode, Lend, Protection
+├── service/   # GuardService, BlockOverlay, CallWatcher, PaymentWatchService, ServiceWatch
+├── admin/     # AdminReceiver (device admin)
+├── data/      # Store (saved on the phone only)
+└── ui/        # the screens
+app/src/test/  # unit tests for core/
+Force-Sleep-Lite/  # the Lite version, a separate Gradle project
+```
+
+---
+
+## 🔑 Permissions
+
+The app has **no internet permission**: nothing leaves the phone.
+
+| Permission | Reason |
+|---|---|
+| Accessibility service | See which app is open and cover blocked ones |
+| Device admin | Stop it being uninstalled |
+| `READ_PHONE_STATE`, `READ_CALL_LOG` | Call unlock: count calls to trusted contacts |
+| `POST_NOTIFICATIONS` | Warnings and the lend mode *Lock here* button |
+| `USE_BIOMETRIC` | End lend mode |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `PACKAGE_USAGE_STATS` | Watch which app is open during payment mode |
+| `WRITE_SECURE_SETTINGS` | Pause and restart the service for payment mode |
+| `QUERY_ALL_PACKAGES` | Find the dialer, WhatsApp and payment apps |
+| `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Keep running after a restart and in the background |
+
+---
+
+## 🚀 How to Use
+
+- **At night:** nothing to do. The block starts at 11:30 PM and ends at 4:00 AM.
+- **Add a trusted contact:** open **Call unlock** and add the number. It counts from 24 hours later.
+- **Emergency:** on the *Sleep time* screen tap **Emergency unlock** and watch the 10-minute countdown.
+- **Pay with an app that refuses to open:** **Payment mode → Start payment mode · 5 min**.
+- **Turn it off:** **Disable protection (24 h)**, then wait.
+
+---
+
+## ❓ FAQ
+
+**Can I change the hours?**
+Not in the app, on purpose. They are in `core/Schedule.kt`; change them and build your own.
+
+**Why isn't it on the Play Store?**
+Google Play limits this use of the accessibility service.
+
+**Why does payment mode need a computer?**
+Android only lets an app switch an accessibility service off and on after a one-time grant over `adb`.
+
+**What can't it do?**
+
+- Safe Mode, ADB and a factory reset can get around it; it is a commitment device, not parental control.
+- Some package names (dialer, launcher, camera) are Samsung's.
+- Net banking in Chrome ends payment mode; use the bank's app.
+- In lend mode, two WhatsApp chats with the same name can't be told apart.
+- Without phone and call-log permissions, call unlock is off.
+
+---
+
+## 👨‍💻 Developer
+
+<div align="center">
+
+**Atanu Biswas**
+
+[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/atanucsejgec)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/atanu-biswas-58aa0b28b/)
+[![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white)](https://www.instagram.com/atanubiswas7450/)
+
+</div>
+
+---
+
+## 🤝 Contributors
+
+<div align="center">
+
+[![Contributors](https://contrib.rocks/image?repo=atanucsejgec/Force-Sleep-Lock-Android)](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/graphs/contributors)
+
+</div>
+
+---
+
+## 📄 License
+
+This project is released under the [MIT License](LICENSE). Copyright (c) 2026 Atanu Biswas.
+
+---
+
+## 🙏 Acknowledgements
+
+* Kotlin
+* JUnit 4
+
+<sub>The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).</sub>
+
+---
+
+<div align="center">
+
+⭐ If you find this app useful, please star the repository! ⭐
+
+[⬇️ Download APK](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk) • [📦 All releases](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases) • [🐛 Report Bug](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new) • [💡 Request Feature](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new)
+
+</div>
+
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:818CF8,100:0B0D14&height=120&section=footer&animation=fadeIn" width="100%"/>
+</p>
