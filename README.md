@@ -10,9 +10,9 @@
 
 **A bedtime the phone keeps: a night lock for Android that is hard to switch off on impulse**
 
-<a href="https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk"><img src="docs/img/download.svg" alt="Download the Android APK" width="222"></a>
+<a href="https://drive.google.com/file/d/1KfV_aCK6hCJ2oCy1uUM649PzSYSMs_Ix/view"><img src="docs/img/download.svg" alt="Download the Android APK" width="222"></a>
 
-[⬇️ Download APK](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk) • [📦 All releases](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases) • [🐛 Report Bug](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new) • [💡 Request Feature](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new)
+[⬇️ Download APK](https://drive.google.com/file/d/1KfV_aCK6hCJ2oCy1uUM649PzSYSMs_Ix/view) • [📥 GitHub Release](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk) • [📦 All releases](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases) • [🐛 Report Bug](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new) • [💡 Request Feature](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new)
 
 </div>
 
@@ -109,7 +109,7 @@ It has no payment mode, call unlock or lend mode. There is no ready-made APK: [b
 
 ## 📲 Download & Install
 
-👉 **[Download the APK](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk)**
+👉 **[Download the APK](https://drive.google.com/file/d/1KfV_aCK6hCJ2oCy1uUM649PzSYSMs_Ix/view)** (Google Drive), or [from GitHub](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk)
 
 1. Download and open the file.
 2. If Android says it can't install **unknown apps**, tap **Settings**, turn on **Allow from this source**, and go back.
@@ -320,7 +320,7 @@ This project is released under the [MIT License](LICENSE). Copyright (c) 2026 At
 
 ⭐ If you find this app useful, please star the repository! ⭐
 
-[⬇️ Download APK](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk) • [📦 All releases](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases) • [🐛 Report Bug](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new) • [💡 Request Feature](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new)
+[⬇️ Download APK](https://drive.google.com/file/d/1KfV_aCK6hCJ2oCy1uUM649PzSYSMs_Ix/view) • [📥 GitHub Release](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases/latest/download/Force-Sleep-Lock-Android.apk) • [📦 All releases](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/releases) • [🐛 Report Bug](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new) • [💡 Request Feature](https://github.com/atanucsejgec/Force-Sleep-Lock-Android/issues/new)
 
 </div>
 
