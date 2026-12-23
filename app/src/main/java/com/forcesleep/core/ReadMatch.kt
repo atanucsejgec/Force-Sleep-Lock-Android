@@ -13,6 +13,9 @@ data class ReadResult(val matched: List<Boolean>, val needed: Int, val endReache
 object ReadMatch {
     private const val PASS_PERCENT = 70
 
+    /** How many words show that the end was reached: the last sentence, but never fewer or more than this. */
+    private val END_WORDS = 5..15
+
     /** A plain lower-case word and where it stands in the text. */
     data class Token(val word: String, val start: Int, val end: Int)
 
@@ -36,13 +39,18 @@ object ReadMatch {
     fun check(paragraph: String, heard: String): ReadResult {
         val want = tokens(paragraph)
         val matched = align(want.map { it.word }, tokens(heard).map { it.word })
-        val endStart = paragraph.trimEnd().dropLast(1).lastIndexOfAny(charArrayOf('.', '!', '?')) + 1
-        val end = want.indices.filter { want[it].start >= endStart }
+        val end = matched.takeLast(endSize(paragraph, want))
         return ReadResult(
             matched,
             needed = (want.size * PASS_PERCENT + 99) / 100,
-            endReached = end.isNotEmpty() && end.count { matched[it] } * 2 >= end.size,
+            endReached = end.isNotEmpty() && end.count { it } * 2 >= end.size,
         )
+    }
+
+    private fun endSize(paragraph: String, want: List<Token>): Int {
+        val last = want.lastOrNull() ?: return 0
+        val start = paragraph.lastIndexOfAny(charArrayOf('.', '!', '?'), startIndex = last.start) + 1
+        return want.count { it.start >= start }.coerceIn(END_WORDS)
     }
 
     /** Longest common subsequence; of equally long ones, the one that matches the earliest words. */

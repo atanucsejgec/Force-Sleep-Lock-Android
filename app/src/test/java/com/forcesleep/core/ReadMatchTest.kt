@@ -37,6 +37,27 @@ class ReadMatchTest {
         assertTrue(r.endReached)
         assertFalse(r.passed)
     }
+    @Test fun `any ending can be passed by reading everything`() = listOf(
+        "...", "?!", ".\"", ".)", " .", ". 🙂", "", ",", ". . .").forEach { end ->
+        val text = p.dropLast(1) + end
+        assertTrue("ends with '$end'", ReadMatch.check(text, text).passed)
+        assertFalse("ends with '$end'", ReadMatch.check(text, "good morning i open the window and take a slow breath").endReached)
+    }
+    @Test fun `without full stops the reader must still reach the end`() {
+        val words = ("I get up now and I wash my face and I drink water and I open the window and then I make my bed " +
+            "and I walk outside and I look at the sky and I start my work with a happy heart").split(" ")
+        val text = words.joinToString(" ")
+        assertTrue(ReadMatch.check(text, text).passed)
+        val most = ReadMatch.check(text, words.take(words.size * 3 / 4).joinToString(" "))
+        assertTrue(most.count >= most.needed)
+        assertFalse(most.passed)
+    }
+    @Test fun `a very short last sentence is not enough to show the end was reached`() {
+        val text = "I open the window and I take a slow breath and I drink a glass of water before I start. Get up."
+        val heard = "i open the window and i take a slow breath and i drink a glass of water up"
+        assertFalse(ReadMatch.check(text, heard).passed)
+        assertTrue(ReadMatch.check(text, text).passed)
+    }
     @Test fun `words in the wrong order fail`() =
         assertFalse(ReadMatch.check(p, p.lowercase().replace(".", "").split(" ").reversed().joinToString(" ")).passed)
     @Test fun `unrelated speech fails`() =

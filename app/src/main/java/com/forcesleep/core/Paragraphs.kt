@@ -37,9 +37,4 @@ object Paragraphs {
         "Healthy sleep needs a regular time. When I go to bed early, waking up becomes easy. When I look at my phone late at night, the morning becomes painful. My body likes the same time every day. I am teaching it a good rhythm. I will get up now and sleep early again tonight.",
         "This alarm is my friend and not my enemy. It does not want to hurt me. It wants to help me live a better life. I set it last night because I know what I want. Now it has done its job and I must do mine. I will thank my alarm and leave my bed with a smile.",
     )
-
-    /** The paragraph after [last], so none comes back before all the others were used. */
-    fun next(last: Int): Int = (last + 1).mod(ALL.size)
-
-    fun get(i: Int): String = ALL[i.mod(ALL.size)]
 }

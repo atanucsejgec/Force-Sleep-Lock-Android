@@ -43,12 +43,22 @@ for entertainment**, while a real need (a call, a payment, an emergency) still g
     <tr>
       <td width="33%" align="center"><img src="docs/img/alarm-ringing.png" width="250" alt="The ringing wake-up alarm with a Stop and read button"/></td>
       <td width="33%" align="center"><img src="docs/img/alarm-reading.png" width="250" alt="The paragraph to read aloud, with the words already read in green and the time left"/></td>
-      <td width="33%" align="center"><img src="docs/img/alarm-settings.png" width="250" alt="Alarm settings: time, weekdays, turn on and practice"/></td>
+      <td width="33%" align="center"><img src="docs/img/alarm-settings.png" width="250" alt="Alarm settings: time, weekdays, on or off, the next paragraph and practice"/></td>
     </tr>
     <tr>
       <td align="center"><b>Wake-up alarm</b></td>
       <td align="center"><b>Read to stop it</b></td>
       <td align="center"><b>Alarm settings</b></td>
+    </tr>
+    <tr>
+      <td width="33%" align="center"><img src="docs/img/alarm-paragraphs.png" width="250" alt="The paragraph screen: the next paragraph, two own paragraphs and the ready-made ones"/></td>
+      <td width="33%" align="center"><img src="docs/img/alarm-write.png" width="250" alt="Writing an own paragraph, with the number of words below it and a Save paragraph button"/></td>
+      <td width="33%"></td>
+    </tr>
+    <tr>
+      <td align="center"><b>Choose the paragraph</b></td>
+      <td align="center"><b>Write your own</b></td>
+      <td></td>
     </tr>
   </table>
 </div>
@@ -82,12 +92,14 @@ Tapping *Stop* is not enough: you have **2 minutes to read a short paragraph alo
 
 - **Made for imperfect English.** About 70% of the words are enough. Wrong, skipped and repeated words are fine, but you must
   reach the last sentence. Words turn green as the phone's speech-to-text hears them.
-- **30 built-in paragraphs** of about 60 easy words, a different one each time.
+- **Your own words.** Write, edit and delete your own English paragraphs (30 to 90 words). While you have some, the alarm
+  uses only those, one after the other.
+- **30 built-in paragraphs** of about 60 easy words, a different one each time. You can also choose the one for the next alarm.
 - **Hard to get rid of.** It rings at full alarm volume over the lock screen. Leaving the screen, turning the volume down or
   restarting the phone doesn't end it. A phone call only pauses it.
 - **Never a trap.** If speech-to-text doesn't work, you can type the paragraph instead (5 minutes, no pasting). The alarm gives
   up after 60 minutes.
-- **Practice reading** tries your voice without the alarm.
+- **Practice reading** tries the next paragraph with your voice, without the alarm.
 
 ### 🔒 Can't be switched off on impulse
 
@@ -168,7 +180,7 @@ Needs JDK 17 or newer (the one in Android Studio works) and the Android SDK with
 ```bash
 git clone https://github.com/atanucsejgec/Force-Sleep-Lock-Android.git
 cd Force-Sleep-Lock-Android
-./gradlew :app:testDebugUnitTest   # 142 unit tests
+./gradlew :app:testDebugUnitTest   # 162 unit tests
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -245,7 +257,8 @@ flowchart TD
 | `service/ServiceWatch` | The watchdog alarm: every 15 min and at boot |
 | `service/WakeService`, `WakeScheduler`, `WakeSound` | The wake-up alarm: set it, ring it, keep its time |
 | `service/SpeechReader` | Live speech-to-text, started again after every pause |
-| `core/ReadMatch`, `Paragraphs` | The forgiving word comparison and the 30 texts |
+| `core/ReadMatch` | The forgiving word comparison |
+| `core/ReadingList`, `Paragraphs` | Which text is next: the owner's own, or one of the 30 built-in ones |
 | `admin/AdminReceiver` | Device admin, only to block uninstalling |
 | `core/Schedule`, `UnlockQuota`, `CallUnlock`, `PaymentMode`, `Protection`, `Lend`, `WakeAlarm` | The rules, with JVM unit tests |
 
@@ -256,7 +269,7 @@ flowchart TD
 ```text
 app/src/main/java/com/forcesleep/
 ├── core/      # the rules, pure Kotlin: Schedule, Policy, UnlockQuota, CallUnlock, PaymentMode, Lend, Protection,
-│              # WakeAlarm, ReadMatch, Paragraphs
+│              # WakeAlarm, ReadMatch, ReadingList, Paragraphs
 ├── service/   # GuardService, BlockOverlay, CallWatcher, PaymentWatchService, ServiceWatch, WakeService, SpeechReader
 ├── admin/     # AdminReceiver (device admin)
 ├── data/      # Store (saved on the phone only)
@@ -296,6 +309,7 @@ paragraph, the phone's speech-to-text (normally Google's) listens, and it may pr
 - **Emergency:** on the *Sleep time* screen tap **Emergency unlock** and watch the 10-minute countdown.
 - **Pay with an app that refuses to open:** **Payment mode → Start payment mode · 5 min**.
 - **Wake up:** open **Wake-up alarm**, pick the time and days, and tap **Turn alarm on**. Try **Practice reading** once first.
+- **Change what you read:** **Wake-up alarm → Paragraph**. Tap a ready-made one to use it next, or tap **Write a paragraph**.
 - **Turn it off:** **Disable protection (24 h)**, then wait.
 
 ---
@@ -304,6 +318,9 @@ paragraph, the phone's speech-to-text (normally Google's) listens, and it may pr
 
 **Can I change the hours?**
 Not in the app, on purpose. They are in `core/Schedule.kt`; change them and build your own.
+
+**Can I write a paragraph in another language?**
+Not yet. The alarm listens for English, so your own paragraphs must use English letters. Names and numbers are often misheard.
 
 **Why isn't it on the Play Store?**
 Google Play limits this use of the accessibility service.

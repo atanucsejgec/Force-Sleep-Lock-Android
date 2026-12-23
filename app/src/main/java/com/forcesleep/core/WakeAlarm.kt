@@ -24,24 +24,26 @@ data class WakeSession(
     val startedAt: Instant,
     val phase: WakePhase,
     val deadline: Instant?,
-    /** Index in [Paragraphs.ALL]; stays the same for every round of one alarm. */
-    val paragraph: Int,
+    /** What to read. Kept here, so every round of one alarm asks the same even if the list changes. */
+    val text: String,
     /** Rounds that ran out of time. */
     val failedRounds: Int = 0,
 ) {
     fun encode(): String =
-        "${startedAt.toEpochMilli()}|$phase|${deadline?.toEpochMilli() ?: ""}|$paragraph|$failedRounds"
+        "${startedAt.toEpochMilli()}|$phase|${deadline?.toEpochMilli() ?: ""}|$failedRounds|$text"
 
     companion object {
         fun decode(s: String?): WakeSession? {
-            val f = s?.split('|') ?: return null
+            val f = s?.split("|", limit = 5) ?: return null // the text comes last and may contain a |
             if (f.size != 5) return null
+            // Version 1.1.0 saved "place in Paragraphs.ALL|failed rounds" there; a text is never just a number.
+            val old = f[4].toIntOrNull()
             return WakeSession(
                 Instant.ofEpochMilli(f[0].toLongOrNull() ?: return null),
                 WakePhase.entries.firstOrNull { it.name == f[1] } ?: return null,
                 f[2].toLongOrNull()?.let(Instant::ofEpochMilli),
-                f[3].toIntOrNull() ?: return null,
-                f[4].toIntOrNull() ?: return null,
+                if (old == null) f[4] else Paragraphs.ALL.getOrNull(f[3].toIntOrNull() ?: return null) ?: return null,
+                old ?: f[3].toIntOrNull() ?: return null,
             )
         }
     }
@@ -57,7 +59,7 @@ object WakeRules {
     val GIVE_UP: Duration = Duration.ofMinutes(60)
     private const val ROUNDS_BEFORE_TYPING = 2
 
-    fun start(now: Instant, paragraph: Int) = WakeSession(now, WakePhase.RINGING, null, paragraph)
+    fun start(now: Instant, text: String) = WakeSession(now, WakePhase.RINGING, null, text)
 
     fun stopPressed(s: WakeSession, now: Instant, readTime: Duration = READ_TIME): WakeSession =
         if (s.phase != WakePhase.RINGING) s else s.copy(phase = WakePhase.READING, deadline = now + readTime)

@@ -55,6 +55,20 @@ object Ui {
         }
     }
 
+    /** Like [applySystemBarPadding], but also keeps a typing field above the keyboard. */
+    fun applyKeyboardPadding(v: View, sideDp: Int) {
+        val side = dp(v.context, sideDp)
+        v.setOnApplyWindowInsetsListener { view, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or
+                    WindowInsets.Type.ime())
+                view.setPadding(side + b.left, b.top + side, side + b.right, b.bottom + side)
+            } else @Suppress("DEPRECATION")
+                view.setPadding(side, insets.systemWindowInsetTop + side, side, insets.systemWindowInsetBottom + side)
+            insets
+        }
+    }
+
     fun text(ctx: Context, s: CharSequence, sizeSp: Float = 15f, color: Int = MUTED, bold: Boolean = false) =
         TextView(ctx).apply {
             text = s

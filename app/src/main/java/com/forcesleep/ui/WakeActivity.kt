@@ -30,7 +30,6 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
-import com.forcesleep.core.Paragraphs
 import com.forcesleep.core.ReadMatch
 import com.forcesleep.core.WakePhase
 import com.forcesleep.core.WakeRules
@@ -90,27 +89,13 @@ open class WakeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.BG)
         }
-        applyInsets()
+        Ui.applyKeyboardPadding(root, 22)
         setContentView(root)
         @Suppress("DEPRECATION") run {
             window.statusBarColor = Ui.BG
             window.navigationBarColor = Ui.BG
         }
         if (practice) newPractice()
-    }
-
-    /** Like [Ui.applySystemBarPadding], but also keeps the typing field above the keyboard. */
-    private fun applyInsets() {
-        val side = Ui.dp(this, 22)
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            if (Build.VERSION.SDK_INT >= 30) {
-                val b = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
-                    android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
-                v.setPadding(side + b.left, b.top + side, side + b.right, b.bottom + side)
-            } else @Suppress("DEPRECATION")
-                v.setPadding(side, insets.systemWindowInsetTop + side, side, insets.systemWindowInsetBottom + side)
-            insets
-        }
     }
 
     override fun onResume() {
@@ -143,7 +128,7 @@ open class WakeActivity : Activity() {
 
     private fun newPractice() {
         val now = Instant.now()
-        practiceSession = WakeRules.stopPressed(WakeRules.start(now, (0 until Paragraphs.ALL.size).random()), now, store.wakeReadTime)
+        practiceSession = WakeRules.stopPressed(WakeRules.start(now, store.reading.next), now, store.wakeReadTime)
     }
 
     private fun session(): WakeSession? = if (practice) practiceSession else store.wakeSession
@@ -179,7 +164,7 @@ open class WakeActivity : Activity() {
     private fun heard(text: String) {
         val s = shown ?: return
         if (over) return
-        val p = Paragraphs.get(s.paragraph)
+        val p = s.text
         val r = ReadMatch.check(p, text)
         val span = SpannableString(p)
         ReadMatch.tokens(p).forEachIndexed { i, t ->
@@ -335,7 +320,7 @@ open class WakeActivity : Activity() {
 
     private fun paragraphCard(s: WakeSession, size: Float, weight: Float) {
         val card = Ui.card(this)
-        paragraph = Ui.text(this, Paragraphs.get(s.paragraph), size, Ui.TEXT).apply { setLineSpacing(0f, 1.3f) }
+        paragraph = Ui.text(this, s.text, size, Ui.TEXT).apply { setLineSpacing(0f, 1.3f) }
         card.addView(paragraph)
         val scroll = ScrollView(this).apply { addView(card) }
         root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, weight))

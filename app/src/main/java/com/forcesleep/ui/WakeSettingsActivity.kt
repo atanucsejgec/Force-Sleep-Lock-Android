@@ -37,8 +37,13 @@ class WakeSettingsActivity : Screen() {
         }
         alarmCard(store.wakeConfig)
         setupCard()
+        val reading = store.reading
+        navCard("Paragraph", "📖", "Next: “${reading.next.take(60).substringBeforeLast(' ')}…”\nTap to choose another or write your own.",
+            if (reading.own.isEmpty()) null else Ui.chip(this, "${reading.own.size} of yours", Ui.GOOD)) {
+            open(Intent(this, ParagraphsActivity::class.java))
+        }
         card("Practice", "🎤").apply {
-            addView(Ui.text(this@WakeSettingsActivity, "Try a reading now, without the alarm, to check that your voice is understood. " +
+            addView(Ui.text(this@WakeSettingsActivity, "Read the next paragraph now, without the alarm, to check that your voice is understood. " +
                 "Wrong words are fine: about 70% is enough, but you must reach the last sentence."))
             addView(Ui.secondaryButton(this@WakeSettingsActivity, "Practice reading") {
                 if (hasMic()) open(WakeActivity.practice(this@WakeSettingsActivity))

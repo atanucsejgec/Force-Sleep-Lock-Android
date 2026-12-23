@@ -65,6 +65,12 @@
             android:launchMode="singleTask" />
 
         <activity android:name=".ui.WakeSettingsActivity" android:exported="false" />
+        <activity android:name=".ui.ParagraphsActivity" android:exported="false" />
+        <activity
+            android:name=".ui.ParagraphEditActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
         <activity
             android:name=".ui.WakePracticeActivity"
             android:exported="false"

@@ -4,6 +4,8 @@ import android.content.Context
 import com.forcesleep.core.CallRecord
 import com.forcesleep.core.Protection
 import com.forcesleep.core.TrustedNumber
+import com.forcesleep.core.OwnParagraph
+import com.forcesleep.core.ReadingList
 import com.forcesleep.core.WakeConfig
 import com.forcesleep.core.WakeSession
 import java.time.DayOfWeek
@@ -154,9 +156,18 @@ class Store(ctx: Context) {
         get() = WakeSession.decode(prefs.getString("wake_session", null))
         set(v) = prefs.edit().putString("wake_session", v?.encode()).apply()
 
-    var wakeLastParagraph: Int
-        get() = prefs.getInt("wake_paragraph", -1)
-        set(v) = prefs.edit().putInt("wake_paragraph", v).apply()
+    /** What the alarm asks to read. Own paragraphs are one line each ([OwnParagraph.clean]). */
+    var reading: ReadingList
+        get() = ReadingList(
+            prefs.getString("wake_own", "")!!.split('\n').filter { it.isNotEmpty() },
+            prefs.getInt("wake_paragraph", -1),
+            prefs.getString("wake_pick", null),
+        )
+        set(v) = prefs.edit()
+            .putString("wake_own", v.own.joinToString("\n"))
+            .putInt("wake_paragraph", v.last)
+            .putString("wake_pick", v.pick)
+            .apply()
 
     /** Alarm volume to put back once the alarm is silent. */
     var wakeOldVolume: Int?

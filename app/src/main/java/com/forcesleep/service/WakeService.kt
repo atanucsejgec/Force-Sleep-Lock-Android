@@ -15,7 +15,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
-import com.forcesleep.core.Paragraphs
 import com.forcesleep.core.WakePhase
 import com.forcesleep.core.WakeRules
 import com.forcesleep.core.WakeSession
@@ -77,13 +76,13 @@ class WakeService : Service() {
     }
 
     private fun begin(now: Instant) {
-        val paragraph = Paragraphs.next(store.wakeLastParagraph)
-        store.wakeLastParagraph = paragraph
-        store.wakeSession = WakeRules.start(now, paragraph)
+        val reading = store.reading
+        store.wakeSession = WakeRules.start(now, reading.next)
+        store.reading = reading.rung()
         val c = store.wakeConfig
         if (c.days.isEmpty()) store.wakeConfig = c.copy(enabled = false) // a one-time alarm
         WakeScheduler.sync(this, resume = false)
-        Log.d(GuardService.TAG, "wake alarm rings, paragraph $paragraph")
+        Log.d(GuardService.TAG, "wake alarm rings")
     }
 
     /** One look at the state; false when the alarm is over. */

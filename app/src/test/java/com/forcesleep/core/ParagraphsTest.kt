@@ -34,13 +34,4 @@ class ParagraphsTest {
         val withoutEnd = p.dropLast(1).substringBeforeLast(".")
         assertTrue("paragraph $i", !ReadMatch.check(p, withoutEnd).passed)
     }
-    @Test fun `they take turns and wrap around`() {
-        assertEquals(0, Paragraphs.next(-1))
-        assertEquals(5, Paragraphs.next(4))
-        assertEquals(0, Paragraphs.next(29))
-    }
-    @Test fun `a bad saved number still gives a paragraph`() {
-        assertEquals(Paragraphs.ALL[0], Paragraphs.get(30))
-        assertEquals(Paragraphs.ALL[29], Paragraphs.get(-1))
-    }
 }
