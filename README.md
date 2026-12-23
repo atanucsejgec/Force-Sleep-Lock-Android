@@ -8,7 +8,7 @@
 ![Internet permission: none](https://img.shields.io/badge/Internet%20permission-none-00C87A?style=for-the-badge)
 [![License](https://img.shields.io/badge/License-MIT-00C87A?style=for-the-badge)](LICENSE)
 
-**A bedtime the phone keeps: a night lock for Android that is hard to switch off on impulse**
+**A bedtime the phone keeps: a night lock for Android that is hard to switch off on impulse, and a morning alarm that rings until you read a paragraph aloud**
 
 <a href="https://drive.google.com/file/d/1KfV_aCK6hCJ2oCy1uUM649PzSYSMs_Ix/view"><img src="docs/img/download.svg" alt="Download the Android APK" width="222"></a>
 
@@ -40,6 +40,16 @@ for entertainment**, while a real need (a call, a payment, an emergency) still g
       <td align="center"><b>Setup</b></td>
       <td align="center"><b>Modes and turn off</b></td>
     </tr>
+    <tr>
+      <td width="33%" align="center"><img src="docs/img/alarm-ringing.png" width="250" alt="The ringing wake-up alarm with a Stop and read button"/></td>
+      <td width="33%" align="center"><img src="docs/img/alarm-reading.png" width="250" alt="The paragraph to read aloud, with the words already read in green and the time left"/></td>
+      <td width="33%" align="center"><img src="docs/img/alarm-settings.png" width="250" alt="Alarm settings: time, weekdays, turn on and practice"/></td>
+    </tr>
+    <tr>
+      <td align="center"><b>Wake-up alarm</b></td>
+      <td align="center"><b>Read to stop it</b></td>
+      <td align="center"><b>Alarm settings</b></td>
+    </tr>
   </table>
 </div>
 
@@ -63,6 +73,21 @@ The schedule is fixed in code (`core/Schedule.kt`); there is no setting to chang
 When a blocked app opens, a full-screen overlay covers it and takes audio focus, so a video under it pauses. It shows
 **Unlocks at 4:00 AM**, buttons for *Open Phone*, *Camera*, *Pay* and *Go home*, the call-unlock progress
 (*Unanswered calls ●●○ 2 / 3*) and *Emergency unlock · N left this week*.
+
+### ⏰ Wake-up alarm
+
+<p align="center"><img src="docs/img/wake.svg" alt="The wake-up alarm. The alarm rings at full volume. The owner taps Stop and read, the sound stops and a paragraph appears. They read it aloud within 2 minutes while the words turn green. With about 70 percent of the words and the last sentence reached, the alarm is off. If the time is up first, the alarm rings again with the same paragraph." width="100%"></p>
+
+Tapping *Stop* is not enough: you have **2 minutes to read a short paragraph aloud**, or the alarm rings again.
+
+- **Made for imperfect English.** About 70% of the words are enough. Wrong, skipped and repeated words are fine, but you must
+  reach the last sentence. Words turn green as the phone's speech-to-text hears them.
+- **30 built-in paragraphs** of about 60 easy words, a different one each time.
+- **Hard to get rid of.** It rings at full alarm volume over the lock screen. Leaving the screen, turning the volume down or
+  restarting the phone doesn't end it. A phone call only pauses it.
+- **Never a trap.** If speech-to-text doesn't work, you can type the paragraph instead (5 minutes, no pasting). The alarm gives
+  up after 60 minutes.
+- **Practice reading** tries your voice without the alarm.
 
 ### 🔒 Can't be switched off on impulse
 
@@ -122,7 +147,8 @@ It has no payment mode, call unlock or lend mode. There is no ready-made APK: [b
    5. Allow notifications, phone & call logs (for call unlock and warnings)
    6. Samsung: never sleeping apps (Battery → Background usage limits)
 
-The main screen then shows **● Protected**.
+The main screen then shows **● Protected**. For the wake-up alarm, open **Wake-up alarm** and allow the microphone and
+notifications.
 
 > ⚠️ **Before you turn it on:** switching it off takes 24 hours, by design.
 
@@ -142,7 +168,7 @@ Needs JDK 17 or newer (the one in Android Studio works) and the Android SDK with
 ```bash
 git clone https://github.com/atanucsejgec/Force-Sleep-Lock-Android.git
 cd Force-Sleep-Lock-Android
-./gradlew :app:testDebugUnitTest   # 95 unit tests
+./gradlew :app:testDebugUnitTest   # 142 unit tests
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -154,7 +180,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ```bash
 adb shell am broadcast -n com.forcesleep/.service.DebugReceiver -a com.forcesleep.DEBUG --ez night true
-# also: --ez day true · --ez short true (30 s timers) · --ez reset_unlocks true · --ez remove_admin true
+# also: --ez day true · --ez short true (30 s timers) · --ez reset_unlocks true · --ez remove_admin true · --ez wake true (alarm in 3 s)
 ```
 
 ### Force Sleep Lite
@@ -175,8 +201,9 @@ cd Force-Sleep-Lite
 | Device admin | Stops uninstalling |
 | BiometricPrompt | Ends lend mode |
 | Call log + TelephonyCallback | Call unlock |
+| SpeechRecognizer | Hears the paragraph being read |
 | UsageStats + foreground service | Watches payment mode |
-| AlarmManager | Watchdog every 15 minutes |
+| AlarmManager | Wake-up alarm; watchdog every 15 minutes |
 | JUnit 4 | Unit tests for the rules |
 
 ---
@@ -194,10 +221,18 @@ flowchart TD
     H[Lend mode] -->|BLOCK_LEND| C
     I[PaymentWatchService] -->|ends payment mode| B
     J[ServiceWatch<br/>every 15 min] -->|turns it back on| B
+    K([⏰ Alarm time]) --> L[WakeService<br/>sound and 2-minute clock]
+    L --> M[WakeActivity]
+    N[SpeechReader] -->|heard words| O{ReadMatch}
+    M --> N
+    O -->|read well| P([Alarm off])
+    O -->|time is up| L
 
     style B fill:#818CF8,color:#000
     style E fill:#F87171,color:#000
     style D fill:#4ADE80,color:#000
+    style L fill:#FBBF24,color:#000
+    style P fill:#4ADE80,color:#000
 ```
 
 | Part | Job |
@@ -208,8 +243,11 @@ flowchart TD
 | `service/CallWatcher` | Counts answered and unanswered calls to trusted numbers from the call log |
 | `service/PaymentWatchService` | Ends payment mode as soon as a non-payment app opens |
 | `service/ServiceWatch` | The watchdog alarm: every 15 min and at boot |
+| `service/WakeService`, `WakeScheduler`, `WakeSound` | The wake-up alarm: set it, ring it, keep its time |
+| `service/SpeechReader` | Live speech-to-text, started again after every pause |
+| `core/ReadMatch`, `Paragraphs` | The forgiving word comparison and the 30 texts |
 | `admin/AdminReceiver` | Device admin, only to block uninstalling |
-| `core/Schedule`, `UnlockQuota`, `CallUnlock`, `PaymentMode`, `Protection`, `Lend` | The rules, with JVM unit tests |
+| `core/Schedule`, `UnlockQuota`, `CallUnlock`, `PaymentMode`, `Protection`, `Lend`, `WakeAlarm` | The rules, with JVM unit tests |
 
 ---
 
@@ -217,8 +255,9 @@ flowchart TD
 
 ```text
 app/src/main/java/com/forcesleep/
-├── core/      # the rules, pure Kotlin: Schedule, Policy, UnlockQuota, CallUnlock, PaymentMode, Lend, Protection
-├── service/   # GuardService, BlockOverlay, CallWatcher, PaymentWatchService, ServiceWatch
+├── core/      # the rules, pure Kotlin: Schedule, Policy, UnlockQuota, CallUnlock, PaymentMode, Lend, Protection,
+│              # WakeAlarm, ReadMatch, Paragraphs
+├── service/   # GuardService, BlockOverlay, CallWatcher, PaymentWatchService, ServiceWatch, WakeService, SpeechReader
 ├── admin/     # AdminReceiver (device admin)
 ├── data/      # Store (saved on the phone only)
 └── ui/        # the screens
@@ -230,7 +269,8 @@ Force-Sleep-Lite/  # the Lite version, a separate Gradle project
 
 ## 🔑 Permissions
 
-The app has **no internet permission**: nothing leaves the phone.
+The app has **no internet permission**, so it can't send anything itself. One thing to know: while you read the wake-up
+paragraph, the phone's speech-to-text (normally Google's) listens, and it may process the sound online.
 
 | Permission | Reason |
 |---|---|
@@ -241,6 +281,9 @@ The app has **no internet permission**: nothing leaves the phone.
 | `USE_BIOMETRIC` | End lend mode |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `PACKAGE_USAGE_STATS` | Watch which app is open during payment mode |
 | `WRITE_SECURE_SETTINGS` | Pause and restart the service for payment mode |
+| `RECORD_AUDIO` | Wake-up alarm: hear you read. Only used while the paragraph is on screen |
+| `USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM` | Ring on time |
+| `USE_FULL_SCREEN_INTENT`, `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`, `WAKE_LOCK`, `VIBRATE` | Ring over the lock screen until the paragraph is read |
 | `QUERY_ALL_PACKAGES` | Find the dialer, WhatsApp and payment apps |
 | `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Keep running after a restart and in the background |
 
@@ -252,6 +295,7 @@ The app has **no internet permission**: nothing leaves the phone.
 - **Add a trusted contact:** open **Call unlock** and add the number. It counts from 24 hours later.
 - **Emergency:** on the *Sleep time* screen tap **Emergency unlock** and watch the 10-minute countdown.
 - **Pay with an app that refuses to open:** **Payment mode → Start payment mode · 5 min**.
+- **Wake up:** open **Wake-up alarm**, pick the time and days, and tap **Turn alarm on**. Try **Practice reading** once first.
 - **Turn it off:** **Disable protection (24 h)**, then wait.
 
 ---
@@ -274,6 +318,7 @@ Android only lets an app switch an accessibility service off and on after a one-
 - Net banking in Chrome ends payment mode; use the bank's app.
 - In lend mode, two WhatsApp chats with the same name can't be told apart.
 - Without phone and call-log permissions, call unlock is off.
+- The wake-up alarm can't ring while the phone is switched off, or after a restart until the phone is unlocked once.
 
 ---
 

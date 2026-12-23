@@ -34,6 +34,8 @@ data class PolicyContext(
     val callAlert: Boolean = false,
     /** Lend mode: the phone is lent and locked to this app/chat. */
     val lend: LendTarget? = null,
+    /** The wake-up alarm is ringing or being read. */
+    val wakeActive: Boolean = false,
 )
 
 /** Ordered weakest → strongest; [Policy.decideAll] keeps the strongest. */
@@ -77,7 +79,7 @@ object Policy {
 
     fun decide(w: Window, c: PolicyContext): Verdict {
         // Lend mode only ever restricts further; it is checked first and ignores protection state.
-        if (c.lend != null && !Lend.allows(c.lend, w)) return Verdict.BLOCK_LEND
+        if (c.lend != null && !Lend.allows(c.lend, w, c.wakeActive)) return Verdict.BLOCK_LEND
         if (!c.protection.isActive(c.nowInstant)) return Verdict.ALLOW
         if (c.setupDone && isGuardScreen(w, c)) return Verdict.BLOCK_GUARD
         if (c.callAlert) return Verdict.ALLOW

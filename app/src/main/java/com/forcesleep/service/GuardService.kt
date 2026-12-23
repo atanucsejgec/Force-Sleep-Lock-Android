@@ -22,6 +22,7 @@ import com.forcesleep.core.Policy
 import com.forcesleep.core.Verdict
 import com.forcesleep.core.Window
 import com.forcesleep.data.Store
+import com.forcesleep.ui.WakeActivity
 
 class GuardService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -127,14 +128,14 @@ class GuardService : AccessibilityService() {
             info.title?.let { texts += it.toString() }
             collectTexts(root, texts)
             if (root.findAccessibilityNodeInfosByText(Policy.APP_NAME).isNotEmpty()) texts += Policy.APP_NAME
-            val cls = lastScreen?.takeIf { it.first == pkg }?.second
+            val cls = screenOf(pkg)
             out += window(pkg, cls, texts, root)
         }
         if (out.isEmpty()) {
             val root = rootInActiveWindow ?: return out
             val pkg = root.packageName?.toString() ?: return out
             val texts = mutableListOf<String>().also { collectTexts(root, it) }
-            out += window(pkg, lastScreen?.takeIf { it.first == pkg }?.second, texts, root)
+            out += window(pkg, screenOf(pkg), texts, root)
         }
         return out
     }
@@ -215,6 +216,11 @@ class GuardService : AccessibilityService() {
 
     /** Last (package, screen class) reported by a window-state event. */
     private var lastScreen: Pair<String, String>? = null
+
+    /** The keyboard or system UI can be the last one reported while the alarm is on screen, so ask the alarm itself. */
+    private fun screenOf(pkg: String): String? =
+        if (pkg == packageName && WakeActivity.visible) WakeActivity::class.java.name
+        else lastScreen?.takeIf { it.first == pkg }?.second
 
     private fun collectTexts(root: AccessibilityNodeInfo, out: MutableList<String>) {
         val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }

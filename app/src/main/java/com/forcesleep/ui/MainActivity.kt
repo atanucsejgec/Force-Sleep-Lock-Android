@@ -20,6 +20,7 @@ import com.forcesleep.service.A11ySwitch
 import com.forcesleep.service.Device
 import com.forcesleep.service.GuardService
 import com.forcesleep.service.ServiceWatch
+import com.forcesleep.service.WakeScheduler
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -31,6 +32,7 @@ class MainActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ServiceWatch.schedule(this)
+        WakeScheduler.sync(this)
     }
 
     override fun build() {
@@ -112,6 +114,13 @@ class MainActivity : Screen() {
         }
 
         // ---- links ----
+        val wake = store.wakeConfig
+        val wakeTime = wake.time.format(DateTimeFormatter.ofPattern("h:mm a"))
+        navCard("Wake-up alarm", "⏰",
+            if (wake.enabled) "Rings at $wakeTime until you read a paragraph aloud."
+            else "A morning alarm that rings until you read a paragraph aloud.",
+            if (wake.enabled) Ui.chip(this, wakeTime, Ui.GOOD) else null,
+        ) { open(Intent(this, WakeSettingsActivity::class.java)) }
         if (protection != Protection.Off) {
             val paying = A11ySwitch.inPayment(this)
             navCard("Payment mode", "💳",

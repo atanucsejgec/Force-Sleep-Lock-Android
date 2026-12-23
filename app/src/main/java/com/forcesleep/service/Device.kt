@@ -34,6 +34,7 @@ object Device {
             forceNight = store.debugForceNight,
             callAlert = callAlert,
             lend = store.lend,
+            wakeActive = store.wakeSession != null,
         )
     }
 

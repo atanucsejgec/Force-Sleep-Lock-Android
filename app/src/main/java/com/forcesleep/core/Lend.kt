@@ -30,9 +30,12 @@ object Lend {
     /** Our only screen a guest may see: the owner's PIN check. */
     const val UNLOCK_SCREEN = "com.forcesleep.ui.LendUnlockActivity"
 
-    fun allows(t: LendTarget, w: Window): Boolean {
+    /** The ringing alarm, which must stay reachable: whoever holds the phone has to be able to stop it. */
+    private const val WAKE_SCREEN = "com.forcesleep.ui.WakeActivity"
+
+    fun allows(t: LendTarget, w: Window, wakeActive: Boolean = false): Boolean {
         if (w.pkg in HELPERS) return true
-        if (w.pkg == "com.forcesleep") return w.className == UNLOCK_SCREEN
+        if (w.pkg == "com.forcesleep") return w.className == UNLOCK_SCREEN || (wakeActive && w.className == WAKE_SCREEN)
         if (w.pkg == Policy.SETTINGS && w.className?.contains("ConfirmLock") == true) return true // PIN check, Android < 11
         if (w.pkg != t.pkg) return false
         if (t.chat == null || t.pkg !in WHATSAPP) return true

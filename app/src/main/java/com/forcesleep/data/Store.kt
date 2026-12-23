@@ -4,8 +4,12 @@ import android.content.Context
 import com.forcesleep.core.CallRecord
 import com.forcesleep.core.Protection
 import com.forcesleep.core.TrustedNumber
+import com.forcesleep.core.WakeConfig
+import com.forcesleep.core.WakeSession
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 
 class Store(ctx: Context) {
@@ -132,6 +136,33 @@ class Store(ctx: Context) {
         get() = prefs.getBoolean("lend_armed", false)
         set(v) = prefs.edit().putBoolean("lend_armed", v).apply()
 
+    /** The wake-up alarm as the owner set it. */
+    var wakeConfig: WakeConfig
+        get() = WakeConfig(
+            prefs.getBoolean("wake_on", false),
+            LocalTime.ofSecondOfDay(prefs.getInt("wake_minutes", 6 * 60) * 60L),
+            prefs.getString("wake_days", "")!!.mapNotNull { it.digitToIntOrNull() }.map { DayOfWeek.of(it) }.toSet(),
+        )
+        set(v) = prefs.edit()
+            .putBoolean("wake_on", v.enabled)
+            .putInt("wake_minutes", v.time.hour * 60 + v.time.minute)
+            .putString("wake_days", v.days.sorted().joinToString("") { "${it.value}" })
+            .apply()
+
+    /** The alarm that is ringing or being read right now. */
+    var wakeSession: WakeSession?
+        get() = WakeSession.decode(prefs.getString("wake_session", null))
+        set(v) = prefs.edit().putString("wake_session", v?.encode()).apply()
+
+    var wakeLastParagraph: Int
+        get() = prefs.getInt("wake_paragraph", -1)
+        set(v) = prefs.edit().putInt("wake_paragraph", v).apply()
+
+    /** Alarm volume to put back once the alarm is silent. */
+    var wakeOldVolume: Int?
+        get() = if (prefs.contains("wake_volume")) prefs.getInt("wake_volume", 0) else null
+        set(v) = prefs.edit().run { if (v == null) remove("wake_volume") else putInt("wake_volume", v) }.apply()
+
     private fun instant(k: String): Instant? =
         if (prefs.contains(k)) Instant.ofEpochMilli(prefs.getLong(k, 0)) else null
 
@@ -165,3 +196,6 @@ val Store.unlockWait: java.time.Duration
 
 val Store.unlockLength: java.time.Duration
     get() = if (debugShortTimers) java.time.Duration.ofSeconds(30) else com.forcesleep.core.UnlockQuota.UNLOCK
+
+val Store.wakeReadTime: java.time.Duration
+    get() = if (debugShortTimers) java.time.Duration.ofSeconds(30) else com.forcesleep.core.WakeRules.READ_TIME

@@ -52,4 +52,11 @@ class LendTest {
         assertTrue(Lend.allows(chrome, w("com.android.settings", "com.android.settings.password.ConfirmLockPassword")))
         assertFalse(Lend.allows(chrome, w("com.android.settings", "com.android.settings.Settings")))
     }
+
+    @Test fun `alarm screen is allowed only while an alarm is active`() {
+        val wake = w("com.forcesleep", "com.forcesleep.ui.WakeActivity")
+        assertTrue(Lend.allows(chrome, wake, wakeActive = true))
+        assertFalse(Lend.allows(chrome, wake, wakeActive = false))
+        assertFalse(Lend.allows(chrome, w("com.forcesleep", "com.forcesleep.ui.MainActivity"), wakeActive = true))
+    }
 }
