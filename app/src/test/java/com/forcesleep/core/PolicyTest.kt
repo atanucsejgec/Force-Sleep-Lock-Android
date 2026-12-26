@@ -22,6 +22,8 @@ class PolicyTest {
         forceNight: Boolean = false,
         callAlert: Boolean = false,
         lend: LendTarget? = null,
+        usageAccessMissing: Boolean = false,
+        overlayAccessMissing: Boolean = false,
     ): PolicyContext {
         val instant = now.toInstant(ZoneOffset.UTC)
         return PolicyContext(
@@ -38,6 +40,8 @@ class PolicyTest {
             forceNight = forceNight,
             callAlert = callAlert,
             lend = lend,
+            usageAccessMissing = usageAccessMissing,
+            overlayAccessMissing = overlayAccessMissing,
         )
     }
 
@@ -169,6 +173,72 @@ class PolicyTest {
 
     @Test fun `night still blocks shopping`() =
         assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(w("in.amazon.mShop.android.shopping"), ctx(night)))
+
+    // ---- the phone's own PIN / fingerprint prompt ----
+
+    private val pinPrompt = "com.android.settings.password.ConfirmDeviceCredentialActivity"
+
+    @Test fun `night allows the pin prompt over a payment app`() =
+        assertEquals(Verdict.ALLOW, Policy.decideAll(
+            listOf(w("com.android.settings", pinPrompt), w("net.one97.paytm")), ctx(night)))
+
+    @Test fun `night still blocks an entertainment app behind the pin prompt`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decideAll(
+            listOf(w("com.android.settings", pinPrompt), w("com.instagram.android")), ctx(night)))
+
+    // ---- payment mode setup: the usage access switch ----
+
+    private val usagePage = "com.android.settings.Settings\$AppUsageAccessSettingsActivity"
+
+    @Test fun `usage access switch is reachable while it is off`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(
+            w("com.android.settings", usagePage, "Usage data access", "Force Sleep"), ctx(day, usageAccessMissing = true)))
+
+    @Test fun `usage access switch is guarded once it is on`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decide(
+            w("com.android.settings", usagePage, "Usage data access", "Force Sleep"), ctx(day)))
+
+    @Test fun `other settings pages stay guarded while usage access is off`() {
+        for (c in listOf(null, "com.android.settings.SubSettings", "com.android.settings.Settings\$AccessibilitySettingsActivity",
+                "com.android.settings.applications.InstalledAppDetailsTop"))
+            assertEquals("$c", Verdict.BLOCK_GUARD, Policy.decide(
+                w("com.android.settings", c, "Force Sleep"), ctx(day, usageAccessMissing = true)))
+    }
+
+    @Test fun `usage access page does not lift the night block`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(
+            w("com.android.settings", usagePage, "Force Sleep"), ctx(night, usageAccessMissing = true)))
+
+    // ---- payment mode setup without a computer: the appear on top switch ----
+
+    private val overlayPage = "com.android.settings.Settings\$OverlaySettingsActivity"
+
+    @Test fun `appear on top switch is reachable while it is off`() =
+        assertEquals(Verdict.ALLOW, Policy.decide(
+            w("com.android.settings", overlayPage, "Appear on top", "Force Sleep"), ctx(day, overlayAccessMissing = true)))
+
+    @Test fun `appear on top switch is guarded once it is on`() =
+        assertEquals(Verdict.BLOCK_GUARD, Policy.decide(
+            w("com.android.settings", overlayPage, "Appear on top", "Force Sleep"), ctx(day)))
+
+    // ---- updating Force Sleep on the phone ----
+
+    private val installer = "com.google.android.packageinstaller"
+
+    @Test fun `force sleep can be updated from the phone in the daytime`() {
+        for (c in listOf("PackageInstallerActivity", "InstallStaging", "InstallInstalling", "InstallSuccess", "InstallFailed", "v2.ui.InstallLaunch"))
+            assertEquals(c, Verdict.ALLOW, Policy.decide(w(installer, "com.android.packageinstaller.$c", "Force Sleep"), ctx(day)))
+    }
+
+    @Test fun `uninstalling and unknown installer screens stay guarded`() {
+        for (c in listOf("com.android.packageinstaller.UninstallerActivity", "com.android.packageinstaller.UninstallUninstalling",
+                "com.android.packageinstaller.v2.ui.UninstallLaunch", "android.app.AlertDialog", null))
+            assertEquals("$c", Verdict.BLOCK_GUARD, Policy.decide(w(installer, c, "Force Sleep"), ctx(day)))
+    }
+
+    @Test fun `updating is still blocked at night`() =
+        assertEquals(Verdict.BLOCK_NIGHT, Policy.decide(
+            w(installer, "com.android.packageinstaller.PackageInstallerActivity", "Force Sleep"), ctx(night)))
 
     // ---- lend mode ----
 

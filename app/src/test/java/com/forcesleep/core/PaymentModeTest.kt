@@ -24,6 +24,10 @@ class PaymentModeTest {
     @Test fun `block time with short unlock still gives 5 minutes`() =
         assertEquals(i("2026-11-23T01:05"), PaymentMode.endsAt(t("2026-11-23T01:00"), ZoneOffset.UTC, unlockUntil = i("2026-11-23T01:02")))
 
+    @Test fun `the automatic pause lasts 3 minutes`() =
+        assertEquals(i("2026-11-23T01:03"),
+            PaymentMode.endsAt(t("2026-11-23T01:00"), ZoneOffset.UTC, unlockUntil = null, length = PaymentMode.AUTO_LENGTH))
+
     @Test fun `next block start before midnight is tonight`() =
         assertEquals(t("2026-11-22T23:30"), Schedule.nextBlockStart(t("2026-11-22T10:00")))
 }

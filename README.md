@@ -69,14 +69,14 @@ for entertainment**, while a real need (a call, a payment, an emergency) still g
 
 ### 🌙 The night block
 
-<p align="center"><img src="docs/img/night.svg" alt="One night with Force Sleep, 23:30 to 04:00. All night Phone, WhatsApp, Camera and payment apps work; everything else is covered by the Sleep time screen. The only ways through: a 5-minute payment mode, a 30-minute call unlock after 1 answered or 3 unanswered calls to a trusted number, and an emergency unlock (2 a week) that gives 10 minutes after a 10-minute countdown." width="100%"></p>
+<p align="center"><img src="docs/img/night.svg" alt="One night with Force Sleep, 23:30 to 04:00. All night Phone, WhatsApp, Camera and payment apps work; everything else is covered by the Sleep time screen. The only ways through: a 3-minute payment mode that starts when a payment app opens, a 30-minute call unlock after 1 answered or 3 unanswered calls to a trusted number, and an emergency unlock (2 a week) that gives 10 minutes after a 10-minute countdown." width="100%"></p>
 
 | Way through | Rule | You get |
 |---|---|---|
 | **Always allowed** | Phone, WhatsApp, Camera (Samsung and Google Camera), the built-in payment apps, and anything while a call is ringing | all night |
 | **Call unlock** | 1 answered call, or 3 unanswered calls that each rang 15 s or more, to a trusted number. Normal phone calls only, not WhatsApp. New contacts start working 24 hours after you add them | 30 min |
 | **Emergency unlock** | 2 per week (resets Monday 00:00). Watch a 10-minute countdown; leave the screen or let it turn off and it starts again | 10 min |
-| **Payment mode** | Day or night. Only payment apps; opening any other app ends it at once | 5 min |
+| **Payment mode** | Day or night. Starts by itself when you open a payment app; opening any other app ends it at once | 3 min |
 
 The schedule is fixed in code (`core/Schedule.kt`); there is no setting to change it.
 
@@ -129,9 +129,14 @@ Lend mode needs a screen lock, works with protection on or off, and ends on rebo
 
 ### 💳 Payment mode
 
-UPI and bank apps refuse to open while an accessibility service is on, so **Start payment mode · 5 min** switches the
-service off for 5 minutes, day or night. A watcher checks the foreground app every 0.7 s: opening anything other than a
-payment app, Phone, WhatsApp, Messages or the home screen turns protection back on at once.
+UPI and bank apps refuse to open while an accessibility service is on, so opening one switches the service off for 3 minutes,
+day or night. For a longer payment, tap **Start payment mode · 5 min** first. A watcher checks the foreground app every 0.7 s:
+opening anything other than a payment app, Phone, WhatsApp, Messages, Camera or the home screen ends the pause at once. The
+phone's own PIN or fingerprint prompt, which many payment apps show, doesn't end it.
+
+After a payment you turn Force Sleep back on yourself (Android doesn't let an app switch its own accessibility service on):
+once the pause is over, *Turn Force Sleep back on* covers the screen until you do. Payment apps, Phone, WhatsApp and Camera
+still work. With a one-time command from a computer it comes back on by itself, see [Download & Install](#-download--install).
 
 The list of payment apps is built in and can't be changed (19 apps, shown only if installed), for example PhonePe,
 Google Pay, Paytm, BHIM, CRED, YONO SBI, ICICI iMobile, HDFC Bank, Axis Mobile, Kotak and bob World.
@@ -164,12 +169,16 @@ notifications.
 
 > ⚠️ **Before you turn it on:** switching it off takes 24 hours, by design.
 
-**Only for payment mode:** run these once from a computer with USB debugging on.
+**For payment mode:** open **Payment mode** in the app and turn on **Usage access** and **Appear on top**. No computer needed.
+
+**Optional, so Force Sleep comes back on by itself after a payment:** run this once from a computer with USB debugging on. The
+**Payment mode** screen has a button to copy it.
 
 ```bash
-adb shell pm grant com.forcesleep android.permission.WRITE_SECURE_SETTINGS
-adb shell appops set com.forcesleep GET_USAGE_STATS allow
+adb shell "pm grant com.forcesleep android.permission.WRITE_SECURE_SETTINGS; appops set com.forcesleep GET_USAGE_STATS allow"
 ```
+
+It stays set until the app is uninstalled; after a reinstall, run it again.
 
 ---
 
@@ -180,7 +189,7 @@ Needs JDK 17 or newer (the one in Android Studio works) and the Android SDK with
 ```bash
 git clone https://github.com/atanucsejgec/Force-Sleep-Lock-Android.git
 cd Force-Sleep-Lock-Android
-./gradlew :app:testDebugUnitTest   # 162 unit tests
+./gradlew :app:testDebugUnitTest   # 200 unit tests
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -253,14 +262,14 @@ flowchart TD
 | `core/Policy` | `decideAll()` returns the strongest verdict: `ALLOW < BLOCK_NIGHT < BLOCK_CLOCK < BLOCK_GUARD < BLOCK_LEND` |
 | `service/BlockOverlay` | The full-screen accessibility overlay: Sleep time, Automatic time is off, Force Sleep is protected, This phone is lent |
 | `service/CallWatcher` | Counts answered and unanswered calls to trusted numbers from the call log |
-| `service/PaymentWatchService` | Ends payment mode as soon as a non-payment app opens |
+| `service/PaymentWatchService`, `TurnOnCover` | Ends payment mode when a non-payment app opens or the time is up, and covers the screen if you have to turn the service back on |
 | `service/ServiceWatch` | The watchdog alarm: every 15 min and at boot |
 | `service/WakeService`, `WakeScheduler`, `WakeSound` | The wake-up alarm: set it, ring it, keep its time |
 | `service/SpeechReader` | Live speech-to-text, started again after every pause |
 | `core/ReadMatch` | The forgiving word comparison |
 | `core/ReadingList`, `Paragraphs` | Which text is next: the owner's own, or one of the 30 built-in ones |
 | `admin/AdminReceiver` | Device admin, only to block uninstalling |
-| `core/Schedule`, `UnlockQuota`, `CallUnlock`, `PaymentMode`, `Protection`, `Lend`, `WakeAlarm` | The rules, with JVM unit tests |
+| `core/Schedule`, `UnlockQuota`, `CallUnlock`, `PaymentMode`, `PaymentWatch`, `Protection`, `Lend`, `WakeAlarm` | The rules, with JVM unit tests |
 
 ---
 
@@ -293,7 +302,8 @@ paragraph, the phone's speech-to-text (normally Google's) listens, and it may pr
 | `POST_NOTIFICATIONS` | Warnings and the lend mode *Lock here* button |
 | `USE_BIOMETRIC` | End lend mode |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `PACKAGE_USAGE_STATS` | Watch which app is open during payment mode |
-| `WRITE_SECURE_SETTINGS` | Pause and restart the service for payment mode |
+| `SYSTEM_ALERT_WINDOW` | Ask you to turn Force Sleep back on after a payment |
+| `WRITE_SECURE_SETTINGS` | Optional, from a computer: turn the service back on by itself after a payment |
 | `RECORD_AUDIO` | Wake-up alarm: hear you read. Only used while the paragraph is on screen |
 | `USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM` | Ring on time |
 | `USE_FULL_SCREEN_INTENT`, `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`, `WAKE_LOCK`, `VIBRATE` | Ring over the lock screen until the paragraph is read |
@@ -307,7 +317,7 @@ paragraph, the phone's speech-to-text (normally Google's) listens, and it may pr
 - **At night:** nothing to do. The block starts at 11:30 PM and ends at 4:00 AM.
 - **Add a trusted contact:** open **Call unlock** and add the number. It counts from 24 hours later.
 - **Emergency:** on the *Sleep time* screen tap **Emergency unlock** and watch the 10-minute countdown.
-- **Pay with an app that refuses to open:** **Payment mode → Start payment mode · 5 min**.
+- **Pay:** just open the payment app. If it still complains about accessibility, close it and open it again within 3 minutes.
 - **Wake up:** open **Wake-up alarm**, pick the time and days, and tap **Turn alarm on**. Try **Practice reading** once first.
 - **Change what you read:** **Wake-up alarm → Paragraph**. Tap a ready-made one to use it next, or tap **Write a paragraph**.
 - **Turn it off:** **Disable protection (24 h)**, then wait.
@@ -325,8 +335,9 @@ Not yet. The alarm listens for English, so your own paragraphs must use English 
 **Why isn't it on the Play Store?**
 Google Play limits this use of the accessibility service.
 
-**Why does payment mode need a computer?**
-Android only lets an app switch an accessibility service off and on after a one-time grant over `adb`.
+**Does payment mode need a computer?**
+No. Android lets the app switch its accessibility service off, but not back on, so you turn it back on after a payment. A one-time
+grant over `adb` makes that automatic.
 
 **What can't it do?**
 

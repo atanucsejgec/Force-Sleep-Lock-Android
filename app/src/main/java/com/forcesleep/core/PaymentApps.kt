@@ -39,5 +39,18 @@ object PaymentApps {
         "com.google.android.apps.messaging",
     )
 
-    fun allows(pkg: String): Boolean = pkg in SUPPORT || pkg in APPS
+    /** [className]: the screen that opened. Payment apps ask for the phone's PIN through a screen of Settings. */
+    fun allows(pkg: String, className: String? = null): Boolean =
+        pkg in SUPPORT || pkg in APPS || Policy.isPinPrompt(pkg, className)
+
+    /**
+     * The payment app whose home screen icon was tapped. [labels]: package → name under the icon; [texts]: what the tapped
+     * icon says, which can end in ", 2 notifications". [SHORTCUT] for a payment shortcut that doesn't name its app.
+     */
+    fun tapped(labels: Map<String, String>, texts: List<String>): String? =
+        labels.entries.firstOrNull { (_, name) -> texts.any { it == name || it.startsWith("$name,") } }?.key
+            ?: SHORTCUT.takeIf { texts.any { it.lowercase() in SHORTCUT_NAMES } }
+
+    const val SHORTCUT = "shortcut"
+    private val SHORTCUT_NAMES = setOf("scan & pay", "scan and pay")
 }

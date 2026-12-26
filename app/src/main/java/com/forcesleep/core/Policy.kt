@@ -36,6 +36,10 @@ data class PolicyContext(
     val lend: LendTarget? = null,
     /** The wake-up alarm is ringing or being read. */
     val wakeActive: Boolean = false,
+    /** Usage access (needed by payment mode) is still off, so its switch must stay reachable. */
+    val usageAccessMissing: Boolean = false,
+    /** "Appear on top" (needed by payment mode without the computer command) is still off. */
+    val overlayAccessMissing: Boolean = false,
 )
 
 /** Ordered weakest → strongest; [Policy.decideAll] keeps the strongest. */
@@ -44,6 +48,7 @@ enum class Verdict { ALLOW, BLOCK_NIGHT, BLOCK_CLOCK, BLOCK_GUARD, BLOCK_LEND }
 object Policy {
     const val APP_NAME = "Force Sleep"
     const val SETTINGS = "com.android.settings"
+    const val LAUNCHER = "com.sec.android.app.launcher"
 
     val ALWAYS_ALLOWED: Set<String> = setOf(
         "com.samsung.android.dialer",
@@ -52,23 +57,40 @@ object Policy {
         "com.whatsapp",
         "com.whatsapp.w4b",
         "com.forcesleep",
-        "com.sec.android.app.launcher",
+        LAUNCHER,
         "com.android.systemui",
         // Camera (gallery stays blocked)
         "com.sec.android.app.camera",
         "com.google.android.GoogleCamera",
     )
 
+    private val INSTALLERS = setOf("com.google.android.packageinstaller", "com.android.packageinstaller")
+
     /** Packages whose screens can switch off or remove Force Sleep. */
-    val GUARDED_PACKAGES: Set<String> = setOf(
-        SETTINGS,
-        "com.samsung.accessibility",
-        "com.google.android.packageinstaller",
-        "com.android.packageinstaller",
-    )
+    val GUARDED_PACKAGES: Set<String> = setOf(SETTINGS, "com.samsung.accessibility") + INSTALLERS
 
     /** System PIN / fingerprint prompts. */
     private val PIN_PROMPTS = setOf("com.samsung.android.biometrics.app.setting")
+
+    /** Android's own "confirm your PIN / pattern / password" screens; they live in Settings but can't change anything. */
+    private const val SETTINGS_PIN_PROMPT = "$SETTINGS.password.Confirm"
+
+    /** The one Settings page that holds only Force Sleep's usage access switch. */
+    private const val USAGE_ACCESS_PAGE = "$SETTINGS.Settings\$AppUsageAccessSettingsActivity"
+
+    /** The "Appear on top" list. */
+    private const val OVERLAY_ACCESS_PAGE = "$SETTINGS.Settings\$OverlaySettingsActivity"
+
+    /**
+     * The installer's screens for a new version of Force Sleep. Android only accepts one signed with the same key, so they
+     * can't remove the protection. Uninstall screens, and any screen we can't name, stay guarded.
+     */
+    private val UPDATE_SCREENS = setOf("InstallStart", "InstallStaging", "PackageInstallerActivity", "InstallInstalling",
+        "InstallSuccess", "InstallFailed", "v2.ui.InstallLaunch").map { "com.android.packageinstaller.$it" }.toSet()
+
+    /** The phone asking for its PIN or fingerprint, for example for a payment app's lock. */
+    fun isPinPrompt(pkg: String, className: String?): Boolean =
+        pkg in PIN_PROMPTS || (pkg == SETTINGS && className?.startsWith(SETTINGS_PIN_PROMPT) == true)
 
     /** Launcher long-press menu items that lead to stopping or removing an app. */
     private val LAUNCHER_DANGER = listOf("App info", "Uninstall", "Pause app")
@@ -91,12 +113,16 @@ object Policy {
             return if (allowed || pass) Verdict.ALLOW else Verdict.BLOCK_CLOCK
         }
         if (c.forceNight || Schedule.isBlockTime(c.now)) {
-            return if (allowed || w.pkg in PaymentApps.APPS) Verdict.ALLOW else Verdict.BLOCK_NIGHT
+            return if (allowed || w.pkg in PaymentApps.APPS || isPinPrompt(w.pkg, w.className)) Verdict.ALLOW
+            else Verdict.BLOCK_NIGHT
         }
         return Verdict.ALLOW
     }
 
     private fun isGuardScreen(w: Window, c: PolicyContext): Boolean {
+        if (c.usageAccessMissing && w.pkg == SETTINGS && w.className == USAGE_ACCESS_PAGE) return false
+        if (c.overlayAccessMissing && w.pkg == SETTINGS && w.className == OVERLAY_ACCESS_PAGE) return false
+        if (w.pkg in INSTALLERS && w.className in UPDATE_SCREENS) return false
         val mentionsUs = w.texts.any { it.contains(APP_NAME, ignoreCase = true) }
         if (w.pkg in GUARDED_PACKAGES) {
             if (c.adminActive && w.className?.contains("DeviceAdmin") == true) return true

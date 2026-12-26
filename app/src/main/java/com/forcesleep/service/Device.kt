@@ -35,6 +35,8 @@ object Device {
             callAlert = callAlert,
             lend = store.lend,
             wakeActive = store.wakeSession != null,
+            usageAccessMissing = !A11ySwitch.hasUsageAccess(ctx),
+            overlayAccessMissing = !A11ySwitch.canWrite(ctx) && !A11ySwitch.canCover(ctx),
         )
     }
 

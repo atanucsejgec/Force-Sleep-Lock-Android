@@ -86,13 +86,13 @@ class MainActivity : Screen() {
         // ---- setup (only while something is missing) ----
         if (protection != Protection.Off) {
             if (a11y && admin && battery && perms && !store.setupDone) store.setupDone = true
-            if (!store.setupDone || !a11y || !admin) {
+            if (!store.setupDone || !a11y || !admin || !battery || !perms) {
                 val c = card("Finish setup", "🛠")
                 step(c, "Allow restricted settings", null, "App info → ⋮ → Allow restricted settings") {
                     open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
                 step(c, "Turn on in Accessibility", a11y, "Installed apps → Force Sleep → On") {
-                    open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    A11ySwitch.openAccessibility(this)
                 }
                 step(c, "Activate device admin", admin, "Stops it being uninstalled") {
                     open(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
@@ -106,6 +106,9 @@ class MainActivity : Screen() {
                     val p = mutableListOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)
                     if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
                     requestPermissions(p.toTypedArray(), 1)
+                }
+                step(c, "Set up payment mode", A11ySwitch.paymentReady(this), "So PhonePe, Paytm and bank apps can open") {
+                    open(Intent(this, PaymentActivity::class.java))
                 }
                 step(c, "Samsung: never sleeping apps", null, "Battery → Background usage limits") {
                     open(Intent(Settings.ACTION_SETTINGS))
@@ -125,8 +128,12 @@ class MainActivity : Screen() {
             val paying = A11ySwitch.inPayment(this)
             navCard("Payment mode", "💳",
                 if (paying) "Paused for payment apps right now — tap to end early."
-                else "Pause for ${com.forcesleep.core.PaymentMode.LENGTH.toMinutes()} min so PhonePe, Paytm and bank apps work — day or night.",
-                if (paying) Ui.chip(this, "On", Ui.ACCENT) else null,
+                else "Opening PhonePe, Paytm or a bank app pauses Force Sleep for ${com.forcesleep.core.PaymentMode.AUTO_LENGTH.toMinutes()} min — day or night.",
+                when {
+                    paying -> Ui.chip(this, "On", Ui.ACCENT)
+                    !A11ySwitch.paymentReady(this) -> Ui.chip(this, "Set up", Ui.WARN)
+                    else -> null
+                },
             ) { open(Intent(this, PaymentActivity::class.java)) }
         }
         val pending = store.trustedNumbers.count { !it.isActiveAt(nowI) }
@@ -186,15 +193,5 @@ class MainActivity : Screen() {
                 }
             }
         }
-    }
-
-    private fun step(c: LinearLayout, label: String, done: Boolean?, hint: String, onClick: () -> Unit) {
-        val chip = when (done) {
-            true -> Ui.chip(this, "Done", Ui.GOOD)
-            false -> Ui.chip(this, "To do", Ui.WARN)
-            null -> Ui.chip(this, "Check", Ui.MUTED)
-        }
-        c.addView(Ui.row(this, label, chip, "Open") { onClick() })
-        c.addView(Ui.text(this, hint, 13f).apply { setPadding(0, 0, 0, Ui.dp(this@MainActivity, 6)) })
     }
 }

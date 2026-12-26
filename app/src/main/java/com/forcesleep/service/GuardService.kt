@@ -18,11 +18,18 @@ import android.content.Intent
 import android.os.Build
 import com.forcesleep.core.Lend
 import com.forcesleep.core.LendTarget
+import com.forcesleep.core.PaymentApps
+import com.forcesleep.core.PaymentMode
+import com.forcesleep.core.PaymentWatch
 import com.forcesleep.core.Policy
+import com.forcesleep.core.PolicyContext
 import com.forcesleep.core.Verdict
 import com.forcesleep.core.Window
+import com.forcesleep.core.isActive
 import com.forcesleep.data.Store
 import com.forcesleep.ui.WakeActivity
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class GuardService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -44,6 +51,7 @@ class GuardService : AccessibilityService() {
         overlay = BlockOverlay(this, store, calls)
         calls.start()
         instance = this
+        A11ySwitch.clearPayment(this) // we are back on, so a pause is over
         handler.post(tick)
     }
 
@@ -60,6 +68,11 @@ class GuardService : AccessibilityService() {
             }
             return
         }
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (event.packageName?.toString() == Policy.LAUNCHER) onIconTapped(event)
+            return
+        }
+        var settleMs = 120L
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (pkg == "com.android.systemui") closeShadeIfLent()
@@ -68,10 +81,12 @@ class GuardService : AccessibilityService() {
             if (pkg != null && cls != null && !cls.startsWith("android.widget.") && !cls.startsWith("android.view.")) {
                 lastScreen = pkg to cls
             }
+            if (pkg in PaymentApps.APPS) settleMs = 0L // pause before the app looks for us
         }
         // Let window changes settle, then judge the top app window.
+        retries = 0
         handler.removeCallbacks(evaluate)
-        handler.postDelayed(evaluate, 120)
+        handler.postDelayed(evaluate, settleMs)
     }
 
     override fun onInterrupt() {}
@@ -89,13 +104,60 @@ class GuardService : AccessibilityService() {
 
     private fun evaluateNow() {
         if (instance !== this) { handler.removeCallbacksAndMessages(null); if (::overlay.isInitialized) overlay.hide(); return }
-        val ws = visibleWindows()
-        if (ws.isEmpty()) { Log.d(TAG, "no readable windows; keeping state"); return }
+        val seen = visibleWindows()
+        val ws = if (seen.isEmpty()) PaymentWatch.onScreen(seen, lastOpened()) else seen
+        if (ws.isEmpty()) {
+            Log.d(TAG, "no readable windows; keeping state")
+            // An app that is still opening shows up in usage stats a moment later.
+            if (retries < MAX_RETRIES) { retries++; handler.postDelayed(evaluate, RETRY_MS) }
+            return
+        }
         ws.firstOrNull { it.pkg !in NOT_LENDABLE }?.let { lastApp = it }
-        val verdict = Policy.decideAll(ws, Device.policyContext(this, store, callAlert = isCallAlert()))
+        val context = Device.policyContext(this, store, callAlert = isCallAlert())
+        store.pausedFor?.let { old -> if (PaymentWatch.stillOpen(ws, old) == null) store.pausedFor = null }
+        PaymentWatch.autoPauseFor(ws, store.pausedFor)?.let { if (autoPause(it, context)) { overlay.hide(); return } }
+        val verdict = Policy.decideAll(ws, context)
         Log.d(TAG, ws.joinToString(" + ") { "${it.pkg} ${it.className}" } + " -> $verdict")
         if (verdict == Verdict.ALLOW) overlay.hide() else overlay.show(verdict)
     }
+
+    // ---------- automatic payment pause ----------
+
+    /** Counts looks at a hidden screen since the last event, so a dark screen isn't polled all night. */
+    private var retries = 0
+
+    /** The screen opened last. Usage stats know it even if the app hides from accessibility services. */
+    private fun lastOpened(): PaymentWatch.Screen? =
+        OpenedScreens.since(this, System.currentTimeMillis() - TICK_MS).lastOrNull()
+            ?: lastScreen?.let { (pkg, cls) -> PaymentWatch.Screen(pkg, cls) }
+
+    /** Payment apps look for accessibility services while they start, so pause on the tap, before the app is there. */
+    private fun onIconTapped(event: AccessibilityEvent) {
+        val texts = event.text.map { it.toString() } + listOfNotNull(event.contentDescription?.toString())
+        val pkg = PaymentApps.tapped(paymentLabels(), texts) ?: return
+        if (!PaymentWatch.mayPause(visibleWindows())) return // empty while the app is opening
+        autoPause(pkg, Device.policyContext(this, store))
+    }
+
+    private fun autoPause(pkg: String, c: PolicyContext): Boolean {
+        if (!c.protection.isActive(c.nowInstant) || !c.autoTime || !c.autoTimeZone) return false
+        val end = PaymentMode.endsAt(LocalDateTime.now(), ZoneId.systemDefault(), store.unlockUntil, PaymentMode.AUTO_LENGTH)
+            ?: return false
+        val old = store.pausedFor
+        store.pausedFor = pkg
+        if (!A11ySwitch.startPayment(this, end)) {
+            Log.d(TAG, "no pause for $pkg, ready=${A11ySwitch.paymentReady(this)}")
+            store.pausedFor = old
+            return false
+        }
+        Log.d(TAG, "paused for $pkg until $end")
+        return true
+    }
+
+    /** Names under the home screen icons of the installed payment apps. */
+    private fun paymentLabels(): Map<String, String> = PaymentApps.APPS.keys.mapNotNull { pkg ->
+        runCatching { pkg to packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+    }.toMap()
 
     private var callAlertUntil = 0L
 
@@ -217,6 +279,9 @@ class GuardService : AccessibilityService() {
     /** Last (package, screen class) reported by a window-state event. */
     private var lastScreen: Pair<String, String>? = null
 
+    /** We are about to open this screen: Android reports it about half a second late, and the guard would flash up. */
+    fun opening(pkg: String, className: String) { lastScreen = pkg to className }
+
     /** The keyboard or system UI can be the last one reported while the alarm is on screen, so ask the alarm itself. */
     private fun screenOf(pkg: String): String? =
         if (pkg == packageName && WakeActivity.visible) WakeActivity::class.java.name
@@ -238,6 +303,8 @@ class GuardService : AccessibilityService() {
         const val TAG = "ForceSleep"
         private const val TICK_MS = 15_000L
         private const val MAX_NODES = 300
+        private const val MAX_RETRIES = 5
+        private const val RETRY_MS = 400L
         private const val CALL_GRACE_MS = 30_000L
         /** Never a lend target: system UI, Android itself, our own screens, the home screen. */
         private val NOT_LENDABLE = setOf("com.android.systemui", "android", "com.forcesleep", "com.sec.android.app.launcher")

@@ -76,6 +76,17 @@ abstract class Screen : Activity() {
         add(Ui.text(this, subtitle, 15f))
     }
 
+    /** One setup step: what to turn on, whether it is on ([done] null: Android can't tell us), and a way to get there. */
+    protected fun step(c: LinearLayout, label: String, done: Boolean?, hint: String, action: String? = "Open", onClick: () -> Unit = {}) {
+        val chip = when (done) {
+            true -> Ui.chip(this, "Done", Ui.GOOD)
+            false -> Ui.chip(this, "To do", Ui.WARN)
+            null -> Ui.chip(this, "Check", Ui.MUTED)
+        }
+        c.addView(Ui.row(this, label, chip, action) { onClick() })
+        c.addView(Ui.text(this, hint, 13f).apply { setPadding(0, 0, 0, Ui.dp(this@Screen, 6)) })
+    }
+
     /** A tappable card that opens another screen. */
     protected fun navCard(title: String, icon: String, summary: String, chip: View?, onClick: () -> Unit) {
         val c = Ui.card(this)
