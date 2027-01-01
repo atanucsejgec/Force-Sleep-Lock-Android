@@ -43,12 +43,12 @@ for entertainment**, while a real need (a call, a payment, an emergency) still g
     <tr>
       <td width="33%" align="center"><img src="docs/img/alarm-ringing.png" width="250" alt="The ringing wake-up alarm with a Stop and read button"/></td>
       <td width="33%" align="center"><img src="docs/img/alarm-reading.png" width="250" alt="The paragraph to read aloud, with the words already read in green and the time left"/></td>
-      <td width="33%" align="center"><img src="docs/img/alarm-settings.png" width="250" alt="Alarm settings: time, weekdays, on or off, the next paragraph and practice"/></td>
+      <td width="33%" align="center"><img src="docs/img/alarm-settings.png" width="250" alt="The alarm list: two alarms, each with its time, weekdays, on/off switch, Change time and Delete, and an Add alarm button"/></td>
     </tr>
     <tr>
       <td align="center"><b>Wake-up alarm</b></td>
       <td align="center"><b>Read to stop it</b></td>
-      <td align="center"><b>Alarm settings</b></td>
+      <td align="center"><b>Your alarms</b></td>
     </tr>
     <tr>
       <td width="33%" align="center"><img src="docs/img/alarm-paragraphs.png" width="250" alt="The paragraph screen: the next paragraph, two own paragraphs and the ready-made ones"/></td>
@@ -90,6 +90,8 @@ When a blocked app opens, a full-screen overlay covers it and takes audio focus,
 
 Tapping *Stop* is not enough: you have **2 minutes to read a short paragraph aloud**, or the alarm rings again.
 
+- **As many alarms as you want.** Each has its own time, weekdays and on/off switch. With no days chosen it rings once and then
+  turns itself off. If a second alarm comes due before you finish the first, one reading ends both.
 - **Made for imperfect English.** About 70% of the words are enough. Wrong, skipped and repeated words are fine, but you must
   reach the last sentence. Words turn green as the phone's speech-to-text hears them.
 - **Your own words.** Write, edit and delete your own English paragraphs (30 to 90 words). While you have some, the alarm
@@ -189,7 +191,7 @@ Needs JDK 17 or newer (the one in Android Studio works) and the Android SDK with
 ```bash
 git clone https://github.com/atanucsejgec/Force-Sleep-Lock-Android.git
 cd Force-Sleep-Lock-Android
-./gradlew :app:testDebugUnitTest   # 200 unit tests
+./gradlew :app:testDebugUnitTest   # 211 unit tests
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -264,7 +266,7 @@ flowchart TD
 | `service/CallWatcher` | Counts answered and unanswered calls to trusted numbers from the call log |
 | `service/PaymentWatchService`, `TurnOnCover` | Ends payment mode when a non-payment app opens or the time is up, and covers the screen if you have to turn the service back on |
 | `service/ServiceWatch` | The watchdog alarm: every 15 min and at boot |
-| `service/WakeService`, `WakeScheduler`, `WakeSound` | The wake-up alarm: set it, ring it, keep its time |
+| `service/WakeService`, `WakeScheduler`, `WakeSound` | The wake-up alarms: set the soonest one, ring it, keep its time |
 | `service/SpeechReader` | Live speech-to-text, started again after every pause |
 | `core/ReadMatch` | The forgiving word comparison |
 | `core/ReadingList`, `Paragraphs` | Which text is next: the owner's own, or one of the 30 built-in ones |
@@ -318,7 +320,7 @@ paragraph, the phone's speech-to-text (normally Google's) listens, and it may pr
 - **Add a trusted contact:** open **Call unlock** and add the number. It counts from 24 hours later.
 - **Emergency:** on the *Sleep time* screen tap **Emergency unlock** and watch the 10-minute countdown.
 - **Pay:** just open the payment app. If it still complains about accessibility, close it and open it again within 3 minutes.
-- **Wake up:** open **Wake-up alarm**, pick the time and days, and tap **Turn alarm on**. Try **Practice reading** once first.
+- **Wake up:** open **Wake-up alarm**, tap **Add alarm**, pick the time, then the days. Add more the same way. Try **Practice reading** once first.
 - **Change what you read:** **Wake-up alarm → Paragraph**. Tap a ready-made one to use it next, or tap **Write a paragraph**.
 - **Turn it off:** **Disable protection (24 h)**, then wait.
 

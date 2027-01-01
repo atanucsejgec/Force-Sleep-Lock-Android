@@ -117,12 +117,16 @@ class MainActivity : Screen() {
         }
 
         // ---- links ----
-        val wake = store.wakeConfig
-        val wakeTime = wake.time.format(DateTimeFormatter.ofPattern("h:mm a"))
+        val alarms = store.wakeAlarms
+        val alarmsOn = alarms.list.count { it.enabled }
+        val nextWake = alarms.nextRing(java.time.LocalDateTime.now())?.format(DateTimeFormatter.ofPattern("h:mm a"))
         navCard("Wake-up alarm", "⏰",
-            if (wake.enabled) "Rings at $wakeTime until you read a paragraph aloud."
-            else "A morning alarm that rings until you read a paragraph aloud.",
-            if (wake.enabled) Ui.chip(this, wakeTime, Ui.GOOD) else null,
+            when (alarmsOn) {
+                0 -> "Morning alarms that ring until you read a paragraph aloud."
+                1 -> "Rings at $nextWake until you read a paragraph aloud."
+                else -> "$alarmsOn alarms on, next at $nextWake. Each rings until you read a paragraph aloud."
+            },
+            if (nextWake != null) Ui.chip(this, nextWake, Ui.GOOD) else null,
         ) { open(Intent(this, WakeSettingsActivity::class.java)) }
         if (protection != Protection.Off) {
             val paying = A11ySwitch.inPayment(this)

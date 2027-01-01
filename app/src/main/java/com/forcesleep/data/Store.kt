@@ -6,9 +6,9 @@ import com.forcesleep.core.Protection
 import com.forcesleep.core.TrustedNumber
 import com.forcesleep.core.OwnParagraph
 import com.forcesleep.core.ReadingList
+import com.forcesleep.core.WakeAlarms
 import com.forcesleep.core.WakeConfig
 import com.forcesleep.core.WakeSession
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -143,18 +143,19 @@ class Store(ctx: Context) {
         get() = prefs.getBoolean("lend_armed", false)
         set(v) = prefs.edit().putBoolean("lend_armed", v).apply()
 
-    /** The wake-up alarm as the owner set it. */
-    var wakeConfig: WakeConfig
-        get() = WakeConfig(
+    /** The wake-up alarms as the owner set them. */
+    var wakeAlarms: WakeAlarms
+        get() = prefs.getString("wake_alarms", null)?.let(WakeAlarms::decode) ?: singleAlarm()
+        set(v) = prefs.edit().putString("wake_alarms", v.encode()).apply()
+
+    /** Up to version 1.3.0 there was one alarm, saved in three values. */
+    private fun singleAlarm(): WakeAlarms =
+        if (!prefs.contains("wake_minutes")) WakeAlarms()
+        else WakeAlarms(listOf(WakeConfig(
             prefs.getBoolean("wake_on", false),
             LocalTime.ofSecondOfDay(prefs.getInt("wake_minutes", 6 * 60) * 60L),
-            prefs.getString("wake_days", "")!!.mapNotNull { it.digitToIntOrNull() }.map { DayOfWeek.of(it) }.toSet(),
-        )
-        set(v) = prefs.edit()
-            .putBoolean("wake_on", v.enabled)
-            .putInt("wake_minutes", v.time.hour * 60 + v.time.minute)
-            .putString("wake_days", v.days.sorted().joinToString("") { "${it.value}" })
-            .apply()
+            WakeAlarms.days(prefs.getString("wake_days", "")!!),
+        )))
 
     /** The alarm that is ringing or being read right now. */
     var wakeSession: WakeSession?

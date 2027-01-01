@@ -32,6 +32,50 @@ class WakeAlarmTest {
     @Test fun `same weekday already passed waits a week`() =
         assertEquals(at(28, 6, 30), WakeConfig(true, six, setOf(MONDAY)).nextRing(at(21, 7, 0)))
 
+    // ---- several alarms ----
+    private fun alarm(id: Int, h: Int, m: Int, on: Boolean = true, days: Set<java.time.DayOfWeek> = emptySet()) =
+        WakeConfig(on, LocalTime.of(h, m), days, id)
+
+    @Test fun `no alarms means no ring`() = assertNull(WakeAlarms().nextRing(at(21, 5, 0)))
+    @Test fun `the soonest alarm that is on rings next`() {
+        val a = WakeAlarms(listOf(alarm(1, 5, 30, on = false), alarm(2, 6, 0, days = setOf(FRIDAY)), alarm(3, 7, 0)))
+        assertEquals(at(21, 7, 0), a.nextRing(at(21, 5, 0)))
+    }
+    @Test fun `a new alarm is on, has its own id and is shown in order of time`() {
+        val a = WakeAlarms(listOf(alarm(4, 7, 0))).added(six)
+        assertEquals(listOf(alarm(5, 6, 30), alarm(4, 7, 0)), a.list)
+    }
+    @Test fun `changing one alarm leaves the others alone`() {
+        val a = WakeAlarms(listOf(alarm(1, 6, 0), alarm(2, 7, 0))).changed(1) { it.copy(time = LocalTime.of(8, 0)) }
+        assertEquals(listOf(alarm(2, 7, 0), alarm(1, 8, 0)), a.list)
+    }
+    @Test fun `deleting one alarm leaves the others alone`() =
+        assertEquals(listOf(alarm(2, 7, 0)), WakeAlarms(listOf(alarm(1, 6, 0), alarm(2, 7, 0))).removed(1).list)
+    @Test fun `only the one-time alarm that rang turns off`() {
+        val a = WakeAlarms(listOf(alarm(1, 6, 0), alarm(2, 6, 0, days = setOf(MONDAY)), alarm(3, 6, 5)))
+        assertEquals(listOf(alarm(1, 6, 0, on = false), alarm(2, 6, 0, days = setOf(MONDAY)), alarm(3, 6, 5)),
+            a.rung(at(21, 6, 0), at(21, 6, 0).plusSeconds(1)).list)
+    }
+    @Test fun `a late ring also covers the alarms it ran past`() {
+        val a = WakeAlarms(listOf(alarm(1, 6, 0), alarm(2, 6, 5), alarm(3, 6, 30)))
+        assertEquals(listOf(false, false, true), a.rung(at(21, 6, 0), at(21, 6, 8)).list.map { it.enabled })
+    }
+    @Test fun `a one-time alarm just after midnight turns off when the ring is late`() =
+        assertFalse(WakeAlarms(listOf(alarm(1, 23, 59))).rung(at(21, 23, 59), at(22, 0, 3)).list.single().enabled)
+    @Test fun `alarms survive saving`() {
+        val a = WakeAlarms(listOf(alarm(1, 0, 0), alarm(2, 6, 30, on = false, days = setOf(MONDAY, FRIDAY))))
+        assertEquals(a, WakeAlarms.decode(a.encode()))
+        assertEquals(WakeAlarms(), WakeAlarms.decode(WakeAlarms().encode()))
+    }
+    @Test fun `a damaged saved alarm is left out`() =
+        assertEquals(listOf(alarm(2, 6, 30)), WakeAlarms.decode("1|1|9999|;nope;2|1|390|").list)
+    @Test fun `a second alarm during the first keeps its round and starts the hour again`() {
+        val s = WakeRules.stopPressed(WakeRules.start(t0, TEXT), min(54))
+        val both = WakeRules.another(s, min(55))
+        assertEquals(s.copy(startedAt = min(55)), both)
+        assertEquals(WakePhase.RINGING, WakeRules.tick(both, min(61))!!.phase)
+    }
+
     // ---- session ----
     @Test fun `starts ringing without a deadline`() {
         val s = WakeRules.start(t0, TEXT)

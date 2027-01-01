@@ -22,6 +22,7 @@ import com.forcesleep.data.Store
 import com.forcesleep.data.wakeReadTime
 import com.forcesleep.ui.WakeActivity
 import java.time.Instant
+import java.time.LocalDateTime
 
 /**
  * Runs from the alarm until the paragraph is read. It owns the sound and the clock, so leaving or
@@ -59,7 +60,7 @@ class WakeService : Service() {
         val now = Instant.now()
         val s = store.wakeSession
         when (intent?.action) {
-            RING -> if (s == null) begin(now)
+            RING -> rang(s, now, intent.getStringExtra(DUE))
             STOP -> if (s != null) store.wakeSession = WakeRules.stopPressed(s, now, store.wakeReadTime)
             TYPE -> if (s != null) store.wakeSession = WakeRules.startTyping(s, now)
             PASSED -> store.wakeSession = null
@@ -67,20 +68,24 @@ class WakeService : Service() {
         // Android requires a notification after every foreground start, even when there is nothing left to do;
         // READING is the quiet one.
         show(store.wakeSession?.phase ?: WakePhase.READING)
-        if (wakeLock == null) wakeLock = getSystemService(PowerManager::class.java)
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "forcesleep:wake")
-            .apply { acquire(WakeRules.GIVE_UP.plus(WakeRules.TYPE_TIME).toMillis()) }
+            .apply { setReferenceCounted(false) }.also { wakeLock = it }
+        lock.acquire(WakeRules.GIVE_UP.plus(WakeRules.TYPE_TIME).toMillis()) // a second alarm starts the hour again
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_STICKY
     }
 
-    private fun begin(now: Instant) {
-        val reading = store.reading
-        store.wakeSession = WakeRules.start(now, reading.next)
-        store.reading = reading.rung()
-        val c = store.wakeConfig
-        if (c.days.isEmpty()) store.wakeConfig = c.copy(enabled = false) // a one-time alarm
+    /** An alarm came due; [s] is an earlier one that isn't finished yet. */
+    private fun rang(s: WakeSession?, now: Instant, due: String?) {
+        if (s != null) store.wakeSession = WakeRules.another(s, now)
+        else {
+            val reading = store.reading
+            store.wakeSession = WakeRules.start(now, reading.next)
+            store.reading = reading.rung()
+        }
+        if (due != null) store.wakeAlarms = store.wakeAlarms.rung(LocalDateTime.parse(due), LocalDateTime.now())
         WakeScheduler.sync(this, resume = false)
         Log.d(GuardService.TAG, "wake alarm rings")
     }
@@ -163,14 +168,17 @@ class WakeService : Service() {
         private const val TYPE = "type"
         private const val PASSED = "passed"
 
-        fun ring(ctx: Context) = send(ctx, RING)
+        /** The alarm time a ring stands for, as a [LocalDateTime]. */
+        const val DUE = "due"
+
+        fun ring(ctx: Context, due: String?) = send(ctx, RING, due)
         fun resume(ctx: Context) = send(ctx, null)
         fun stopPressed(ctx: Context) = send(ctx, STOP)
         fun startTyping(ctx: Context) = send(ctx, TYPE)
         fun passed(ctx: Context) = send(ctx, PASSED)
 
-        private fun send(ctx: Context, action: String?) {
-            runCatching { ctx.startForegroundService(Intent(ctx, WakeService::class.java).setAction(action)) }
+        private fun send(ctx: Context, action: String?, due: String? = null) {
+            runCatching { ctx.startForegroundService(Intent(ctx, WakeService::class.java).setAction(action).putExtra(DUE, due)) }
                 .onFailure { Log.e(GuardService.TAG, "wake service not started: $it") }
         }
     }

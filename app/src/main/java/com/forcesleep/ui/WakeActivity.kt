@@ -194,7 +194,7 @@ open class WakeActivity : Activity() {
 
     private fun passed() {
         over = true
-        passedAlarm = shown?.startedAt
+        passedAlarm = session()?.startedAt // not shown: a second alarm may have moved the start since
         stopSpeech()
         if (!practice) WakeService.passed(this)
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)

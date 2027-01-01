@@ -12,26 +12,27 @@ import com.forcesleep.ui.WakeSettingsActivity
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Sets the next wake-up alarm with Android. Safe to call at any time; it always replaces the old one. */
+/** Sets the soonest of the wake-up alarms with Android; each ring sets the one after it. Safe to call at any time. */
 object WakeScheduler {
     fun sync(ctx: Context, resume: Boolean = true) {
         val store = Store(ctx)
         if (resume && store.wakeSession != null) WakeService.resume(ctx) // e.g. the phone was restarted while it rang
-        val next = store.wakeConfig.nextRing(LocalDateTime.now())
+        val next = store.wakeAlarms.nextRing(LocalDateTime.now())
         if (next == null) {
             ctx.getSystemService(AlarmManager::class.java).cancel(ring(ctx))
             return
         }
-        ringAt(ctx, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        ringAt(ctx, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), next)
     }
 
-    fun ringAt(ctx: Context, atMs: Long) {
+    /** [due] is the alarm time this ring stands for; null for a test ring. */
+    fun ringAt(ctx: Context, atMs: Long, due: LocalDateTime? = null) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (canBeExact(ctx)) {
             val show = PendingIntent.getActivity(ctx, 0, Intent(ctx, WakeSettingsActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            am.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), ring(ctx))
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), ring(ctx, due))
         } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, ring(ctx)) // may be some minutes late
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, ring(ctx, due)) // may be some minutes late
         }
         Log.d(GuardService.TAG, "wake alarm set for $atMs")
     }
@@ -40,13 +41,14 @@ object WakeScheduler {
     fun canBeExact(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < 31 || ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    private fun ring(ctx: Context) = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, WakeRingReceiver::class.java),
+    private fun ring(ctx: Context, due: LocalDateTime? = null) = PendingIntent.getBroadcast(ctx, 0,
+        Intent(ctx, WakeRingReceiver::class.java).putExtra(WakeService.DUE, due?.toString()),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
 
 /** The alarm time has come. */
 class WakeRingReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = WakeService.ring(context)
+    override fun onReceive(context: Context, intent: Intent) = WakeService.ring(context, intent.getStringExtra(WakeService.DUE))
 }
 
 /** Android forgets alarms on restart and app update; a new clock or time zone moves them. */
